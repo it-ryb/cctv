@@ -322,7 +322,9 @@ const SHIFTS = [
 const TH_MS = ["ม.ค.","ก.พ.","มี.ค.","เม.ย.","พ.ค.","มิ.ย.","ก.ค.","ส.ค.","ก.ย.","ต.ค.","พ.ย.","ธ.ค."]; // ชื่อเดือนย่อ ใช้ในตาราง
 const TH_M = ["มกราคม","กุมภาพันธ์","มีนาคม","เมษายน","พฤษภาคม","มิถุนายน","กรกฎาคม","สิงหาคม","กันยายน","ตุลาคม","พฤศจิกายน","ธันวาคม"];
 const fmtTH = (iso) => { const [y,m,d]=iso.split("-"); return `${d}/${m}/${+y+543}`; };
-const todayISO = () => new Date().toISOString().slice(0,10);
+// วันที่ตามเวลาเครื่อง (ไทย) — ห้ามใช้ toISOString ตรง ๆ เพราะเป็นเวลา UTC: ตี 0–7 โมงจะได้ "เมื่อวาน"
+const isoLocal = (d) => new Date(d.getTime() - d.getTimezoneOffset()*60000).toISOString().slice(0,10);
+const todayISO = () => isoLocal(new Date());
 const nowHM = () => { const d=new Date(); return `${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`; };
 const KEY = "cctv_desk_v2";
 const DEFAULT_REPORTERS = ["พิมศรี จันที", "ตรัยคุณ ขันติวงษ์"];
@@ -557,6 +559,7 @@ function App() {
   }, [auth, accounts]);
   const [dateVal, setDateVal] = useState(todayISO());
   const [timeVal, setTimeVal] = useState(nowHM()); // เวลาที่เกิดเหตุ ไม่บังคับกรอก
+  const timeAuto = React.useRef(true); // true = เวลายังเป็นค่าที่แอปใส่ให้ (ผู้ใช้ไม่ได้แก้เอง) → เดินตามนาฬิกาได้
   const [img, setImg] = useState("");
   const [toast, setToast] = useState("");
   const [mFilter, setMFilter] = useState("all");
@@ -565,6 +568,24 @@ function App() {
   const [sFilter, setSFilter] = useState("all");
   const [histMode, setHistMode] = useState("month");
   const [histDay, setHistDay] = useState(todayISO());
+  // เปิดแอปค้างข้ามวัน: เลื่อนวันที่ทั้งหมดที่ยังเป็น "วันนี้" ไปเป็นวันใหม่เอง ไม่ต้องรีเฟรช
+  // (ถ้าผู้ใช้เลือกวันอื่นไว้เองจะไม่ไปยุ่ง) และให้ช่องเวลาเดินตามนาฬิกาตราบที่ยังไม่ได้แก้เอง
+  const todayRef = React.useRef(todayISO());
+  useEffect(() => {
+    const tick = () => {
+      const now = todayISO(), prev = todayRef.current;
+      if (now !== prev) {
+        todayRef.current = now;
+        const roll = v => v === prev ? now : v;
+        setDateVal(roll); setDayFilter(roll); setHistDay(roll); setBulkDate(roll); setJobDate(roll);
+      }
+      if (timeAuto.current) setTimeVal(v => v ? nowHM() : v);
+    };
+    const iv = setInterval(tick, 20000); if (iv && iv.unref) iv.unref();
+    const onVis = () => { if (document.visibilityState === "visible") tick(); };
+    document.addEventListener("visibilitychange", onVis); window.addEventListener("focus", tick);
+    return () => { clearInterval(iv); document.removeEventListener("visibilitychange", onVis); window.removeEventListener("focus", tick); };
+  }, []);
   const [ips, setIps] = useState(DEFAULT_IP);
   const [editIpCam, setEditIpCam] = useState("");
   const [editIpVal, setEditIpVal] = useState("");
@@ -995,7 +1016,7 @@ function App() {
     const cur = new Date(days[0] + "T00:00:00");
     const last = new Date(days[days.length-1] + "T00:00:00");
     while (cur <= last && out.length < 60) {
-      const iso = cur.toISOString().slice(0,10);
+      const iso = isoLocal(cur);
       out.push([iso, byDay[iso] || 0]);
       cur.setDate(cur.getDate() + 1);
     }
@@ -1173,7 +1194,7 @@ function App() {
     const e = { id, date:dateVal, time:timeVal, shift, status, zone:status==="ปกติ"?"":zone, cam:status==="ปกติ"?"":cam, area:status==="ปกติ"?"":area, detail:status==="ปกติ"?"":detail, by:by||"—", fix:needsFix(status)?defaultFix(status):"-", img:imgVal };
     setLogs([e, ...logs]);
     setToast(status==="ปกติ" ? "✅ บันทึกเหตุการณ์ปกติ" : `${stOf(status).emoji} บันทึก ${cam||"เหตุการณ์"} แล้ว`);
-    setCam(""); setArea(""); setDetail(""); setCamQuery(""); setSubGrp(""); setImg(""); setTimeVal(nowHM());
+    setCam(""); setArea(""); setDetail(""); setCamQuery(""); setSubGrp(""); setImg(""); setTimeVal(nowHM()); timeAuto.current = true;
     setTimeout(()=>setToast(""), 2600);
   };
   // กล้องมีงานค้างอยู่แล้ว แต่อาการเปลี่ยน (เช่น สกปรก → ดับ):
@@ -1193,7 +1214,7 @@ function App() {
                   fromJob:{ id:job.id, status:job.status, date:job.date } };
       setLogs([e, ...logs.map(l => l.id===job.id ? {...l, fix:DONE, fixDate:dateVal, movedTo:{ id, status:ns }} : l)]);
       setToast(`${stOf(ns).emoji} ${job.cam}: ปิดงาน${job.status} · เปิดงาน${ns}แล้ว`); setTimeout(()=>setToast(""),3200);
-      setCam(""); setArea(""); setDetail(""); setCamQuery(""); setSubGrp(""); setImg(""); setTimeVal(nowHM());
+      setCam(""); setArea(""); setDetail(""); setCamQuery(""); setSubGrp(""); setImg(""); setTimeVal(nowHM()); timeAuto.current = true; timeAuto.current = true;
     }, "ยืนยัน");
   };
   const openFix = (id) => {
@@ -1923,8 +1944,8 @@ function App() {
                   <div style={{flex:1, minWidth:150}}>
                     <div style={t.label}><Emo e="🕐"/> เวลา <span style={{color:t.dim, fontWeight:500}}>(เว้นว่างได้)</span></div>
                     <div style={{display:"flex", gap:8}}>
-                      <input type="time" value={timeVal} onChange={e=>setTimeVal(e.target.value)} style={{...t.input, flex:1, minWidth:0}}/>
-                      <button onClick={()=>setTimeVal(timeVal ? "" : nowHM())} className="tap" style={t.timeBtn} title={timeVal ? "ลบเวลาออก" : "ใส่เวลาปัจจุบัน"}>{timeVal ? "✕" : <Emo e="⏱"/>}</button>
+                      <input type="time" value={timeVal} onChange={e=>{ timeAuto.current = false; setTimeVal(e.target.value); }} style={{...t.input, flex:1, minWidth:0}}/>
+                      <button onClick={()=>{ timeAuto.current = !timeVal; setTimeVal(timeVal ? "" : nowHM()); }} className="tap" style={t.timeBtn} title={timeVal ? "ลบเวลาออก" : "ใส่เวลาปัจจุบัน"}>{timeVal ? "✕" : <Emo e="⏱"/>}</button>
                     </div>
                   </div>
                 </div>
@@ -2322,7 +2343,7 @@ function App() {
               let next = null, round = 0;
               for (let i = 1; i <= 12 / MA.checkMonths; i++) {
                 const d = new Date(MA.start + "T00:00:00"); d.setMonth(d.getMonth() + MA.checkMonths * i); d.setDate(d.getDate() - 1);
-                const iso = d.toISOString().slice(0,10);
+                const iso = isoLocal(d);
                 if (maDaysTo(iso) >= 0) { next = iso; round = i; break; }
               }
               const endWarn = running && toEnd <= 45;
@@ -2775,7 +2796,7 @@ function App() {
               <input type="date" value={fixBox.fixDate} onChange={e=>setFixBox({...fixBox, fixDate:e.target.value})} style={t.input}/>
               <div style={{display:"flex", gap:8, marginTop:8, flexWrap:"wrap"}}>
                 <button onClick={()=>setFixBox({...fixBox, fixDate:todayISO()})} className="tap" style={t.chip}>วันนี้</button>
-                <button onClick={()=>{const d=new Date(); d.setDate(d.getDate()-1); setFixBox({...fixBox, fixDate:d.toISOString().slice(0,10)});}} className="tap" style={t.chip}>เมื่อวาน</button>
+                <button onClick={()=>{const d=new Date(); d.setDate(d.getDate()-1); setFixBox({...fixBox, fixDate:isoLocal(d)});}} className="tap" style={t.chip}>เมื่อวาน</button>
               </div>
             </div>
             <div style={{marginTop:4, flex:"1 1 260px", minWidth:0}}>
@@ -3447,7 +3468,7 @@ const MA = {
   checkMonths: 3,      // ข้อ 1.5 เข้าตรวจระบบทุก 3 เดือน
   exclude: ["RM2"],    // RM2 อยู่ในประกันผลงาน ไม่อยู่ใน MA
 };
-const maToday = () => new Date().toISOString().slice(0,10);
+const maToday = () => todayISO();
 const maDaysTo = (iso) => Math.round((new Date(iso+"T00:00:00") - new Date(maToday()+"T00:00:00"))/86400000);
 // ไอคอนหัวข้อแต่ละหน้า: วาดเองสไตล์เดียวกับน้องกล้อง (พาสเทล หน้ายิ้ม แก้มชมพู) เป็นข้อความ SVG คงที่ ไม่มีข้อมูลจากผู้ใช้
 const PAGE_ICONS = {
