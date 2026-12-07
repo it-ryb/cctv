@@ -1986,6 +1986,8 @@ function App() {
 
       {/* ===== MAIN ===== */}
       <main style={t.main}>
+        {/* ปุ่มโหมดกลางคืน: อยู่มุมขวาบน เลื่อนหน้าลงแล้วเลื่อนหายไปพร้อมหัวหน้า ไม่ลอยทับเนื้อหา */}
+        <button onClick={()=>setDark(!dark)} className="tap rb-theme" style={{...t.themeToggle, position:"absolute"}} title={dark?"โหมดสว่าง":"โหมดมืด"}><Emo e={dark?"☀️":"🌙"}/></button>
         {nav==="record" && (
           <div style={t.wrap} className="rb-wrap">
             <div style={t.pageHead}>
@@ -2258,16 +2260,16 @@ function App() {
               <table style={{...t.table, tableLayout:"fixed", minWidth:(isVendor||isViewer)?1020:1120}}>
                 <colgroup>
                   {jobMode && <col style={{width:44}}/>}
-                  <col style={{width:106}}/><col style={{width:92}}/><col style={{width:132}}/><col style={{width:136}}/>
+                  <col style={{width:118}}/><col style={{width:80}}/><col style={{width:132}}/><col style={{width:116}}/>
                   <col style={{width:186}}/><col/><col style={{width:112}}/><col style={{width:172}}/>{!(isVendor||isViewer) && <col style={{width:100}}/>}
                 </colgroup>
                 <thead><tr>
                   {jobMode && <th style={{...t.th, width:40}}></th>}
                   <th style={{...t.th, cursor:"pointer", userSelect:"none"}} onClick={()=>setDateDesc(v=>!v)}
                       title="กดเพื่อสลับลำดับวันที่">
-                    วันที่ <span style={t.sortTag}>{dateDesc ? "▼ ใหม่→เก่า" : "▲ เก่า→ใหม่"}</span>
+                    วันที่ <span style={t.sortTag}>{dateDesc ? "▼ ใหม่" : "▲ เก่า"}</span>
                   </th>
-                  {["กะ","อาการที่แจ้ง","พื้นที่","กล้อง","บริเวณ / รายละเอียด","ผู้รายงาน","การแก้ไข",...((isVendor||isViewer)?[]:[""])].map(h=><th key={h} style={h?t.th:{...t.th, ...t.stickyRh, width:96, padding:"16px 12px"}}>{h}</th>)}
+                  {["กะ","อาการที่แจ้ง","พื้นที่","กล้อง","รายละเอียด","ผู้รายงาน","การแก้ไข",...((isVendor||isViewer)?[]:[""])].map(h=><th key={h} style={h?t.th:{...t.th, ...t.stickyRh, width:96, padding:"16px 12px"}}>{h}</th>)}
                 </tr></thead>
                 <tbody>
                   {pageRows.map(l=>(
@@ -2330,7 +2332,7 @@ function App() {
           <div style={t.wrap} className="rb-wrap">
             <div style={t.pageHead}>
               <div><div style={t.h1}><span style={t.h1Icon("#F59E0B")}><PageIcon kind="ma"/></span>บันทึก MA</div><div style={t.h1sub}>{MA.title} · {MA.vendor}</div></div>
-              <button onClick={()=>openMaForm()} className="tap" style={{...t.submit, width:"auto", marginTop:0, padding:"11px 20px", fontSize:14.5, marginRight:52}} className="rb-headBtn"><Emo e="➕"/> ลงบันทึกการเข้างาน</button>
+              <button onClick={()=>openMaForm()} className="tap rb-headBtn" style={{...t.submit, width:"auto", marginTop:0, padding:"11px 20px", fontSize:14.5, marginRight:52}}><Emo e="➕"/> ลงบันทึกการเข้างาน</button>
             </div>
             {isVendor && <div style={{...t.note, marginTop:0, marginBottom:16}}><Emo e="📝"/> ทุกครั้งที่เข้ามาแก้ไขหรือตรวจระบบ ให้ลงบันทึกที่นี่ · เลือกงานซ่อมที่ทำแล้วปิดงานได้ในครั้งเดียว · ไอทีจะยืนยันอีกครั้ง</div>}
             <div style={t.maSum} className="rb-maSum">
@@ -3307,7 +3309,6 @@ function App() {
           </div>
         </div></Modal>
       )}
-      <button onClick={()=>setDark(!dark)} className="tap rb-theme" style={t.themeToggle} title={dark?"โหมดสว่าง":"โหมดมืด"}><Emo e={dark?"☀️":"🌙"}/></button>
       {iosHelpBox}
       {toast && <div style={t.toast} className="rb-toast"><EmoText text={toast}/></div>}
     </div>
@@ -4011,7 +4012,7 @@ function mk(dark){
     loginHint:{marginTop:20, padding:"14px 16px", borderRadius:12, background:surf2, border:`1px solid ${border}`, fontSize:12.5, color:dim, lineHeight:1.7},
     loginHintRow:{},
     loginFoot:{position:"relative", marginTop:22, fontSize:11.5, color:dim, fontFamily:mono, letterSpacing:".3px"},
-    userCard:{display:"flex", alignItems:"center", gap:11, padding:"11px 13px", background:surf2, border:`1px solid ${border}`, borderRadius:13, marginTop:16, marginBottom:10},  // ห่างจากกล่องสถานะเสมอ แม้จอเตี้ย
+    userCard:{display:"flex", alignItems:"center", gap:8, padding:"11px 12px", background:surf2, border:`1px solid ${border}`, borderRadius:13, marginTop:16, marginBottom:10},  // ห่างจากกล่องสถานะเสมอ แม้จอเตี้ย
     userAvatar:{fontSize:19, width:36, height:36, borderRadius:10, background:hexA(accent,dark?.15:.1,dark), display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0},
     userName:{fontSize:13, fontWeight:700, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis"},
     userRole:{fontSize:11, color:dim, marginTop:1},
