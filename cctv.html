@@ -331,6 +331,7 @@ const nowHM = () => { const d=new Date(); return `${String(d.getHours()).padStar
 const KEY = "cctv_desk_v2";
 const DEFAULT_REPORTERS = ["พิมศรี จันที", "ตรัยคุณ ขันติวงษ์"];
 const RKEY = "cctv_reporters_v3";
+const MAKEY = "cctv_ma_v1"; // บันทึกการเข้างานของผู้รับเหมา (MA)
 
 const AUTH_KEY = "cctv_auth_v1";
 const PKEY = "cctv_pw_v1";
@@ -454,6 +455,8 @@ function App() {
   const [accFormKey, setAccFormKey] = useState(0); // เปลี่ยนค่าเพื่อล้างช่องแผนกหลังเพิ่มบัญชี
   const [logs, setLogs] = useState(null);
   const [reporters, setReporters] = useState(DEFAULT_REPORTERS);
+  const [maVisits, setMaVisits] = useState([]);   // บันทึก MA ของผู้รับเหมา
+  const [maForm, setMaForm] = useState(null);      // ฟอร์มลงบันทึก MA (null = ปิด)
   const [newRep, setNewRep] = useState("");
   const [editIdx, setEditIdx] = useState(-1);
   const [editVal, setEditVal] = useState("");
@@ -725,6 +728,7 @@ function App() {
   useEffect(() => { (async () => {
     try { const v = localStorage.getItem(KEY); if (v) { setLogs(JSON.parse(v)); } else { setLogs(SEED); } } catch(e){ setLogs(SEED); }
     try { const r = localStorage.getItem(RKEY); if (r) { const a=JSON.parse(r); if(Array.isArray(a)&&a.length) setReporters(a); } } catch(e){}
+    try { const m = localStorage.getItem(MAKEY); if (m) { const a=JSON.parse(m); if(Array.isArray(a)) setMaVisits(a); } } catch(e){}
     try {
       const c = localStorage.getItem(CKEY);
       if (c) {
@@ -752,6 +756,7 @@ function App() {
     keys.slice(0, Math.max(0, keys.length - BACKUP_KEEP)).forEach(k => { try { localStorage.removeItem(k); } catch(e){} });
   }, [logs]);
   useEffect(() => { lsSet(RKEY, JSON.stringify(reporters)); }, [reporters]);
+  useEffect(() => { lsSet(MAKEY, JSON.stringify(maVisits)); }, [maVisits]);
   useEffect(() => { lsSet(UKEY, JSON.stringify(accounts)); }, [accounts]);
   useEffect(() => { lsSet(IPKEY, JSON.stringify(ips)); }, [ips]);
   useEffect(() => { lsSet(CKEY, JSON.stringify(tree)); }, [tree]);
@@ -806,7 +811,7 @@ function App() {
   const cloudSeen = React.useRef({}); // key -> true เมื่อได้รับ snapshot แรกจาก cloud แล้ว
   const allowClear = React.useRef({}); // key -> true เฉพาะตอนผู้ใช้ตั้งใจลบ
   const latest = React.useRef({}); // ค่าล่าสุดของแต่ละ state ให้ listener เทียบได้
-  latest.current = { logs, accounts, ips, tree, reporters }; // ต้องอยู่หลังประกาศ ref
+  latest.current = { logs, accounts, ips, tree, reporters, ma_visits: maVisits }; // ต้องอยู่หลังประกาศ ref
   const syncKey = auth ? (auth.uid || (isCloud() ? "" : "local")) : "";
   useEffect(() => {
     let unsubs = [];
@@ -817,7 +822,7 @@ function App() {
       // map: key -> setter (รหัสผ่านไม่ซิงก์แล้ว อยู่ใน Firebase Authentication)
       const setters = {
         logs: setLogs, accounts: setAccounts, ips: setIps,
-        tree: setTree, reporters: setReporters,
+        tree: setTree, reporters: setReporters, ma_visits: setMaVisits,
       };
       Object.keys(setters).forEach(k=>{
         const u = window.__fb.listen(k, (data, ts, exists)=>{
@@ -856,9 +861,11 @@ function App() {
   useEffect(()=>{ pushCloud("ips", ips); }, [ips]);
   useEffect(()=>{ pushCloud("tree", tree); }, [tree]);
   useEffect(()=>{ pushCloud("reporters", reporters); }, [reporters]);
+  useEffect(()=>{ pushCloud("ma_visits", maVisits); }, [maVisits]);
   // กันพนักงานเข้าหน้า admin (วางกับ hooks อื่นก่อน early return)
   useEffect(() => { if (auth && auth.role!=="admin" && (nav==="cams"||nav==="staff")) setNav("record"); }, [auth, nav]);
-  useEffect(() => { if (auth && auth.role==="vendor" && nav!=="history") setNav("history"); }, [auth, nav]);
+  useEffect(() => { if (auth && auth.role==="vendor" && !["history","ma"].includes(nav)) setNav("history"); }, [auth, nav]);
+  useEffect(() => { if (auth && auth.role==="staff" && nav==="ma") setNav("record"); }, [auth, nav]);
   useEffect(() => { if (auth && auth.role==="viewer" && !["history","dash"].includes(nav)) setNav("history"); }, [auth, nav]);
   useEffect(() => { if (auth && auth.role==="vendor") setFFilter("open"); }, [auth]);
   useEffect(() => {
@@ -1861,13 +1868,49 @@ function App() {
 
   if (logs===null) return <div style={{...t.app, display:"flex", alignItems:"center", justifyContent:"center"}}><div style={{textAlign:"center"}}><div style={{fontSize:34, animation:"pulse 1.6s infinite"}}><Emo e="📹"/></div><div style={{color:t.dim, marginTop:12, fontFamily:mono, fontSize:13}}>กำลังเปิดระบบ…</div></div></div>;
 
-  const ALL_NAV = [["record","📝","บันทึก","all"],["history","📋","ประวัติ","all"],["dash","📊","แดชบอร์ด","all"],["cams","📹","จัดการกล้อง","admin"],["staff","👥","จัดการพนักงาน","admin"]];
+  const ALL_NAV = [["record","📝","บันทึก","all"],["history","📋","ประวัติ","all"],["dash","📊","แดชบอร์ด","all"],["ma","📄","บันทึก MA","admin"],["cams","📹","จัดการกล้อง","admin"],["staff","👥","จัดการพนักงาน","admin"]];
   const isAdmin = auth && auth.role === "admin";
   // โหมดจัดการงาน: โผล่เฉพาะผู้ดูแล และเฉพาะตอนกรองเป็นงานที่ยังไม่เสร็จ
   const jobMode = isAdmin && ["open","wait_repair","wait_install","doing"].includes(fFilter);
   const canSeeIp = isAdmin || isVendor; // ช่างต้องใช้ IP เข้าไปตรวจกล้อง
+  // ─────────── บันทึก MA ───────────
+  const maPending = maVisits.filter(v => v.status === "pending").length;
+  const maOpenJobs = (logs||[]).filter(l => needsFix(l.status) && !fixDone(l) && !l.movedTo);
+  const openMaForm = () => setMaForm({ date: todayISO(), type: "onsite", tech: "", jobs: [], closeJobs: true, note: "", img: "" });
+  const pickMaImg = (e) => { const f = e.target.files?.[0]; if (!f) return; compressImg(f, (data)=> setMaForm(m => m ? {...m, img:data} : m)); e.target.value = ""; };
+  const saveMa = () => {
+    if (!maForm) return;
+    if (!maForm.date) { setToast("⚠️ เลือกวันที่เข้างานก่อน"); setTimeout(()=>setToast(""),2400); return; }
+    if (!maForm.note.trim() && !maForm.jobs.length) { setToast("⚠️ ใส่สิ่งที่ทำ หรือเลือกงานซ่อมอย่างน้อย 1 งาน"); setTimeout(()=>setToast(""),2800); return; }
+    const id = Date.now();
+    const img = maForm.img ? saveImage("ma" + id, maForm.img) : "";
+    const jobs = maOpenJobs.filter(l => maForm.jobs.includes(l.id));
+    const rec = { id, date: maForm.date, type: maForm.type, tech: maForm.tech.trim(), note: maForm.note.trim(), img,
+      jobs: jobs.map(l => ({ id: l.id, cam: l.cam || l.zone, status: l.status })), closed: !!(maForm.closeJobs && jobs.length),
+      by: myName, byUser: auth && auth.user, at: new Date().toISOString(),
+      // ผู้ดูแลลงเอง = ยืนยันในตัว · ผู้รับเหมาลง = รอไอทียืนยันก่อนถึงจะนับโควตา
+      status: isAdmin ? "ok" : "pending", okBy: isAdmin ? myName : "", okAt: isAdmin ? todayISO() : "" };
+    setMaVisits([rec, ...maVisits]);
+    if (rec.closed) {
+      const fixer = (auth && accounts[auth.user] && accounts[auth.user].reporter) || (isVendor ? "ช่างผู้รับเหมา (DD)" : myName);
+      const note = `[MA ${MA_TYPES[rec.type].short}]${rec.note ? " " + rec.note : ""}`;
+      setLogs(logs.map(l => maForm.jobs.includes(l.id) ? {...l, fix: DONE, fixDate: rec.date, fixBy: fixer, fixNote: [l.fixNote, note].filter(Boolean).join("\n")} : l));
+    }
+    setMaForm(null);
+    setToast(isAdmin ? "✅ บันทึก MA แล้ว" : "✅ ส่งบันทึกแล้ว รอไอทียืนยัน"); setTimeout(()=>setToast(""),2800);
+  };
+  const setMaStatus = (id, status) => {
+    setMaVisits(maVisits.map(v => v.id===id ? {...v, status, okBy: status==="pending" ? "" : myName, okAt: status==="pending" ? "" : todayISO()} : v));
+    setToast(status==="ok" ? "✅ ยืนยันแล้ว นับเข้าโควตา" : status==="rejected" ? "🚫 ไม่นับรายการนี้แล้ว" : "↩ กลับเป็นรอยืนยัน"); setTimeout(()=>setToast(""),2400);
+  };
+  const setMaType = (id, type) => setMaVisits(maVisits.map(v => v.id===id ? {...v, type} : v));
+  const delMa = (v) => askConfirm(`ลบบันทึก MA วันที่ ${fmtTH(v.date)} (${MA_TYPES[v.type]?.short||v.type})?\nงานซ่อมที่ปิดไปแล้วจะไม่ถูกเปิดกลับ`, () => {
+    setMaVisits(maVisits.filter(x => x.id !== v.id)); setToast("🗑 ลบบันทึก MA แล้ว"); setTimeout(()=>setToast(""),2200);
+  }, "ลบ");
+  const canEditMa = (v) => isAdmin || (isVendor && v.status === "pending" && v.byUser === (auth && auth.user));
+
   const NAV = isVendor
-    ? [["history","🔧","งานซ่อม"]]
+    ? [["history","🔧","งานซ่อม"],["ma","📄","บันทึก MA"]]
     : isViewer
       ? [["history","📋","ประวัติ"],["dash","📊","แดชบอร์ด"]]
       : ALL_NAV.filter(n => n[3]==="all" || isAdmin).map(n => [n[0],n[1],n[2]]);
@@ -1890,8 +1933,9 @@ function App() {
           <span className="rb-navPill" ref={navPillRef} aria-hidden="true"/>
           {NAV.map(([k,ic,label])=>(
             <button key={k} data-k={k} onClick={()=>setNav(k)} className={"tap"+(nav===k?" rb-navOn":"")} style={nav===k?t.navOn:t.navBtn}>
-              <span className="rb-navIc" style={{display:"inline-flex"}}><PageIcon kind={isVendor?"repair":k} size={26}/></span><span className="rb-navLb"><span className="rb-lbFull">{label}</span><span className="rb-lbShort">{({cams:"กล้อง", staff:"พนักงาน"})[k]||label}</span></span>
+              <span className="rb-navIc" style={{display:"inline-flex"}}><PageIcon kind={k==="ma"?"ma":(isVendor?"repair":k)} size={26}/></span><span className="rb-navLb"><span className="rb-lbFull">{label}</span><span className="rb-lbShort">{({cams:"กล้อง", staff:"พนักงาน", ma:"MA"})[k]||label}</span></span>
               {k==="history" && pendingFix>0 && <span className="rb-navBadge" style={t.navBadge} title={`งานซ่อมค้างอยู่ ${pendingFix} รายการ`}>{pendingFix}</span>}
+              {k==="ma" && isAdmin && maPending>0 && <span className="rb-navBadge" style={{...t.navBadge, background:"#8B5CF6"}} title={`บันทึก MA รอยืนยัน ${maPending} รายการ`}>{maPending}</span>}
             </button>
           ))}
         </nav>
@@ -2192,7 +2236,13 @@ function App() {
               </div>
             ) : (
             <div style={t.tableWrap} className="rb-tableWrap">
-              <table style={t.table}>
+              {/* ความกว้างคอลัมน์คงที่ ทุกหน้าทุกแถวจะตรงกัน ไม่ขยับตามข้อความ */}
+              <table style={{...t.table, tableLayout:"fixed", minWidth:1120}}>
+                <colgroup>
+                  {jobMode && <col style={{width:44}}/>}
+                  <col style={{width:112}}/><col style={{width:78}}/><col style={{width:130}}/><col style={{width:136}}/>
+                  <col style={{width:164}}/><col/><col style={{width:108}}/><col style={{width:168}}/><col style={{width:100}}/>
+                </colgroup>
                 <thead><tr>
                   {jobMode && <th style={{...t.th, width:40}}></th>}
                   <th style={{...t.th, cursor:"pointer", userSelect:"none"}} onClick={()=>setDateDesc(v=>!v)}
@@ -2217,7 +2267,7 @@ function App() {
                       <td style={{...t.td, fontFamily:mono, fontWeight:600}}>{l.cam||"—"}{canSeeIp && l.cam && ips[l.cam] && <div style={t.ipText}>{ips[l.cam]}</div>}</td>
                       <td style={t.td}><div>{l.area}</div>{l.detail && <div style={{color:t.dim, fontSize:12}}>{l.detail}</div>}<FromJob t={t} l={l}/>{l.img && (imgOf(l) ? <img src={imgOf(l)} style={t.tdImg} onClick={()=>setPreview(imgOf(l))}/> : <div style={t.imgLoad}>กำลังโหลดรูป…</div>)}</td>
                       <td style={{...t.td, minWidth:92}}><Name text={l.by}/></td>
-                      <td style={{...t.td, minWidth:150}} onClick={e=>e.stopPropagation()}>{l.movedTo ? <MovedTag t={t} l={l}/> : needsFix(l.status) ? <div><FixTag ro={isViewer} onClick={()=>openFix(l.id)} style={{...t.fixBtn, color:FIX[normFix(l.fix)], borderColor:FIX[normFix(l.fix)]}} title={fixDone(l) ? "จบงานแล้ว · แก้ได้เฉพาะวันที่/หมายเหตุ" : "เปลี่ยนสถานะ / แก้วันที่เสร็จ"}>{fixDone(l) ? "✓ "+normFix(l.fix) : normFix(l.fix)+(isViewer?"":" ▾")}</FixTag>{!fixDone(l) && <div style={{fontSize:11, color:ageInfo(l).warn?"#EF4444":t.dim, marginTop:4, fontWeight:600}}>{ageInfo(l).text}</div>}{(l.fixDate||l.fixBy||l.fixNote) && <div style={{...t.fixInfo, color: fixDone(l) ? "#16A34A" : t.dim}}>{l.fixDate && <div><Emo e="🗓"/> {fmtTH(l.fixDate)}</div>}{l.fixBy && <div><Emo e="👷"/> <Name text={l.fixBy}/></div>}{l.fixNote && <div style={{color:t.dim}}><Emo e="📝"/> {l.fixNote}</div>}{l.imgFix && (imgFixOf(l) ? <img src={imgFixOf(l)} style={{...t.tdImg, marginTop:6}} onClick={()=>setPreview(imgFixOf(l))} title="รูปหลังแก้ไข"/> : <div style={t.imgLoad}>กำลังโหลดรูป…</div>)}</div>}</div> : <span style={{color:t.dim}}>—</span>}</td>
+                      <td style={t.td} onClick={e=>e.stopPropagation()}>{l.movedTo ? <MovedTag t={t} l={l}/> : needsFix(l.status) ? <div><FixTag ro={isViewer} onClick={()=>openFix(l.id)} style={{...t.fixBtn, color:FIX[normFix(l.fix)], borderColor:FIX[normFix(l.fix)]}} title={fixDone(l) ? "จบงานแล้ว · แก้ได้เฉพาะวันที่/หมายเหตุ" : "เปลี่ยนสถานะ / แก้วันที่เสร็จ"}>{fixDone(l) ? "✓ "+normFix(l.fix) : normFix(l.fix)+(isViewer?"":" ▾")}</FixTag>{!fixDone(l) && <div style={{fontSize:11, color:ageInfo(l).warn?"#EF4444":t.dim, marginTop:4, fontWeight:600}}>{ageInfo(l).text}</div>}{(l.fixDate||l.fixBy||l.fixNote) && <div style={{...t.fixInfo, color: fixDone(l) ? "#16A34A" : t.dim}}>{l.fixDate && <div><Emo e="🗓"/> {fmtTH(l.fixDate)}</div>}{l.fixBy && <div><Emo e="👷"/> <Name text={l.fixBy}/></div>}{l.fixNote && <div style={{color:t.dim}}><Emo e="📝"/> {l.fixNote}</div>}{l.imgFix && (imgFixOf(l) ? <img src={imgFixOf(l)} style={{...t.tdImg, marginTop:6}} onClick={()=>setPreview(imgFixOf(l))} title="รูปหลังแก้ไข"/> : <div style={t.imgLoad}>กำลังโหลดรูป…</div>)}</div>}</div> : <span style={{color:t.dim}}>—</span>}</td>
                       <td style={{...t.td, ...t.stickyR, padding:"15px 10px"}} onClick={e=>e.stopPropagation()}>{isVendor || isViewer ? <span style={{color:t.dim}}>—</span> : <div style={t.actCol}><button onClick={()=>openEdit(l.id)} className="tap" style={t.editBtn} title="แก้ไขบันทึก"><Emo e="✏"/></button><button onClick={()=>del(l.id)} className={canDelete(l)?"tap":""} style={{...t.delBtn, opacity:canDelete(l)?1:.35}} title={canDelete(l)?"ลบบันทึก":"ลบได้เฉพาะบันทึกของตัวเอง"}><Emo e="🗑"/></button></div>}</td>
                     </tr>
                   ))}
@@ -2250,6 +2300,63 @@ function App() {
             )}
           </div>
         )}
+
+        {nav==="ma" && (isAdmin || isVendor) && (() => {
+          const inMa = maVisits.filter(v => v.date >= MA.start && v.date <= MA.end);
+          const okOn = inMa.filter(v => v.status==="ok" && v.type==="onsite").length;
+          const rounds = maRounds().map(r => ({...r, done: inMa.some(v => v.status==="ok" && v.type==="check" && v.date>=r.from && v.date<=r.to)}));
+          const roundsDone = rounds.filter(r=>r.done).length;
+          const list = [...maVisits].sort((a,b)=> (b.date||"").localeCompare(a.date||"") || b.id-a.id);
+          const ST_MA = { pending:["รอไอทียืนยัน","#F59E0B","⏳"], ok:["ยืนยันแล้ว","#16A34A","✅"], rejected:["ไม่นับ","#EF4444","🚫"] };
+          return (
+          <div style={t.wrap} className="rb-wrap">
+            <div style={t.pageHead}>
+              <div><div style={t.h1}><span style={t.h1Icon("#F59E0B")}><PageIcon kind="ma"/></span>บันทึก MA</div><div style={t.h1sub}>{MA.title} · {MA.vendor}</div></div>
+              <button onClick={openMaForm} className="tap" style={{...t.submit, width:"auto", marginTop:0, padding:"13px 22px", marginRight:52}}><Emo e="➕"/> ลงบันทึกการเข้างาน</button>
+            </div>
+            {isVendor && <div style={{...t.note, marginTop:0, marginBottom:16}}><Emo e="📝"/> ทุกครั้งที่เข้ามาแก้ไขหรือตรวจระบบ ให้ลงบันทึกที่นี่ · เลือกงานซ่อมที่ทำแล้วปิดงานได้ในครั้งเดียว · ไอทีจะยืนยันอีกครั้ง</div>}
+            <div style={t.maSum} className="rb-maGrid">
+              <div style={t.maTile}><div style={t.maLabel}><Emo e="👷"/> Onsite ที่ยืนยันแล้ว</div><div style={{...t.maNum, color: okOn>MA.onsiteQuota?"#F59E0B":t.text}}>{okOn}<span style={t.maOf}> / {MA.onsiteQuota} ครั้ง</span></div><div style={t.maFoot}>{okOn>MA.onsiteQuota ? `เกินโควตา ${okOn-MA.onsiteQuota} ครั้ง ≈ ${((okOn-MA.onsiteQuota)*MA.onsiteFee).toLocaleString()} บาท` : `เหลือ ${MA.onsiteQuota-okOn} ครั้งในสัญญา`}</div></div>
+              <div style={t.maTile}><div style={t.maLabel}><Emo e="📅"/> ตรวจระบบทุก {MA.checkMonths} เดือน</div><div style={t.maNum}>{roundsDone}<span style={t.maOf}> / {rounds.length} รอบ</span></div>
+                <div style={{display:"flex", gap:6, flexWrap:"wrap", marginTop:6}}>{rounds.map(r=><span key={r.i} title={`${fmtTH(r.from)} – ${fmtTH(r.to)}`} style={t.maRound({done:r.done, past:maDaysTo(r.to)<0})}>{r.done?"✓":r.i}</span>)}</div></div>
+              <div style={t.maTile}><div style={t.maLabel}><Emo e="⏳"/> รอไอทียืนยัน</div><div style={{...t.maNum, color: maPending?"#F59E0B":t.dimColor}}>{maPending}</div><div style={t.maFoot}>{isAdmin ? "ตรวจแล้วกดยืนยันด้านล่าง" : "ไอทีจะยืนยันให้"}</div></div>
+            </div>
+            <div style={{display:"flex", flexDirection:"column", gap:12, marginTop:18}}>
+              {list.length===0 && <div style={{...t.panel, textAlign:"center", color:t.dim, padding:40}}><Emo e="📭"/> ยังไม่มีบันทึก MA · กด "ลงบันทึกการเข้างาน" เพื่อเริ่ม</div>}
+              {list.map(v => { const ty = MA_TYPES[v.type] || MA_TYPES.onsite; const st = ST_MA[v.status] || ST_MA.pending; const im = v.img ? imgOf({img:v.img}) : "";
+                return (
+                <div key={v.id} style={{...t.maRow, borderLeftColor: ty.c, opacity: v.status==="rejected" ? .6 : 1}}>
+                  <div style={{display:"flex", gap:14, alignItems:"flex-start", flexWrap:"wrap"}}>
+                    <div style={{minWidth:110}}><div style={{fontWeight:700, fontSize:16}}>{fmtTH(v.date)}</div><div style={{fontSize:12.5, color:t.dim}}>{v.tech || v.by}</div></div>
+                    <div style={{flex:1, minWidth:220}}>
+                      <div style={{display:"flex", gap:8, flexWrap:"wrap", alignItems:"center"}}>
+                        <span style={t.maTypePill(ty.c)}><Emo e={ty.e}/> {ty.short}</span>
+                        <span style={t.maStPill(st[1])}><Emo e={st[2]}/> {st[0]}{v.status!=="pending" && v.okBy ? ` · ${v.okBy}` : ""}</span>
+                      </div>
+                      {v.note && <div style={{marginTop:8, fontSize:14.5, whiteSpace:"pre-wrap"}}>{v.note}</div>}
+                      {v.jobs && v.jobs.length>0 && <div style={{display:"flex", gap:6, flexWrap:"wrap", marginTop:8}}>{v.jobs.map(j=><span key={j.id} style={t.maJob}><Emo e="🔧"/> {j.cam}{v.closed ? " ✓" : ""}</span>)}{v.closed && <span style={{fontSize:12, color:"#16A34A", alignSelf:"center"}}>ปิดงานแล้ว</span>}</div>}
+                    </div>
+                    {im && <img src={im} onClick={()=>setPreview(im)} style={{width:84, height:64, objectFit:"cover", borderRadius:10, cursor:"zoom-in"}}/>}
+                  </div>
+                  {(isAdmin || canEditMa(v)) && (
+                    <div style={t.maActs}>
+                      {isAdmin && v.status==="pending" && <>
+                        <span style={{fontSize:12.5, color:t.dim}}>ประเภทถูกไหม?</span>
+                        {Object.entries(MA_TYPES).map(([k,x])=><button key={k} onClick={()=>setMaType(v.id,k)} className="tap" style={t.maTypeBtn({c:x.c, on:v.type===k})}>{x.short}</button>)}
+                        <span style={{flex:1}}/>
+                        <button onClick={()=>setMaStatus(v.id,"rejected")} className="tap" style={t.maBtn({c:"#EF4444", solid:false})}>ไม่นับ</button>
+                        <button onClick={()=>setMaStatus(v.id,"ok")} className="tap" style={t.maBtn({c:"#16A34A", solid:true})}><Emo e="✅"/> ยืนยัน</button>
+                      </>}
+                      {isAdmin && v.status!=="pending" && <><span style={{flex:1}}/><button onClick={()=>setMaStatus(v.id,"pending")} className="tap" style={t.maBtn({c:"#64748B", solid:false})}>↩ กลับเป็นรอยืนยัน</button></>}
+                      {!isAdmin && <span style={{flex:1}}/>}
+                      {canEditMa(v) && <button onClick={()=>delMa(v)} className="tap" style={t.maBtn({c:"#EF4444", solid:false})}><Emo e="🗑"/> ลบ</button>}
+                    </div>
+                  )}
+                </div>);
+              })}
+            </div>
+          </div>);
+        })()}
 
         {nav==="dash" && (
           <div style={t.wrap} className="rb-wrap">
@@ -2337,10 +2444,10 @@ function App() {
               const openAll = logs.filter(l => needsFix(l.status) && !fixDone(l));
               const over = openAll.filter(maOver);
               const warranty = openAll.filter(l => MA.exclude.includes(l.zone));
-              // ประมาณการเข้าหน้างาน: นับวันที่ช่าง DD ปิดงานภายในช่วงสัญญา (วันละ 1 ครั้ง)
-              const visitDays = new Set(logs.filter(l => fixDone(l) && !l.movedTo && l.fixDate && l.fixDate >= MA.start && l.fixDate <= MA.end
-                && String(l.fixBy||"").includes(MA.vendorKey)).map(l => l.fixDate));
-              const v = visitDays.size, extra = Math.max(0, v - MA.onsiteQuota);
+              // เข้าหน้างาน: นับจากบันทึก MA ประเภท Onsite ที่ไอทียืนยันแล้ว
+              const inMa = maVisits.filter(x => x.date >= MA.start && x.date <= MA.end);
+              const v = inMa.filter(x => x.status==="ok" && x.type==="onsite").length, extra = Math.max(0, v - MA.onsiteQuota);
+              const roundsDone = maRounds().filter(r => inMa.some(x => x.status==="ok" && x.type==="check" && x.date>=r.from && x.date<=r.to)).length;
               // รอบตรวจ 3 เดือน นับจากวันเริ่มสัญญา
               let next = null, round = 0;
               for (let i = 1; i <= 12 / MA.checkMonths; i++) {
@@ -2366,15 +2473,15 @@ function App() {
                       <div style={{...t.maNum, color:over.length?"#EF4444":t.dimColor}}>{over.length}</div>
                       <div style={t.maFoot}>{over.length ? over.slice(0,3).map(l=>l.cam||l.zone).join(", ")+(over.length>3?" …":"") : "ไม่มีงานเกินกำหนด"}</div>
                     </button>
-                    <div style={t.maTile}>
-                      <div style={t.maLabel}><Emo e="👷"/> เข้าหน้างาน (ประมาณ)</div>
+                    <button onClick={()=>setNav("ma")} className="tap" style={t.maTile} title="ดูบันทึก MA">
+                      <div style={t.maLabel}><Emo e="👷"/> เข้าหน้างาน (Onsite)</div>
                       <div style={{...t.maNum, color:extra?"#F59E0B":t.text}}>{v}<span style={t.maOf}> / {MA.onsiteQuota} ครั้ง</span></div>
-                      <div style={t.maFoot}>{extra ? `เกินโควตา ${extra} ครั้ง ≈ ${(extra*MA.onsiteFee).toLocaleString()} บาท` : "นับจากวันที่ DD ปิดงานในช่วงสัญญา"}</div>
-                    </div>
+                      <div style={t.maFoot}>{extra ? `เกินโควตา ${extra} ครั้ง ≈ ${(extra*MA.onsiteFee).toLocaleString()} บาท` : (maPending ? `รอไอทียืนยัน ${maPending} รายการ` : "นับจากบันทึก MA ที่ยืนยันแล้ว")}</div>
+                    </button>
                     <div style={t.maTile}>
                       <div style={t.maLabel}><Emo e="📅"/> ตรวจระบบทุก {MA.checkMonths} เดือน</div>
-                      <div style={t.maNum}>{next ? `รอบ ${round}` : "—"}<span style={t.maOf}> / {12/MA.checkMonths}</span></div>
-                      <div style={t.maFoot}>{next ? `ภายใน ${fmtTH(next)} · ขอรายงานผลตรวจทุกรอบ` : "ครบทุกรอบแล้ว"}</div>
+                      <div style={t.maNum}>{roundsDone}<span style={t.maOf}> / {12/MA.checkMonths} รอบที่ตรวจแล้ว</span></div>
+                      <div style={t.maFoot}>{next ? `รอบ ${round} ภายใน ${fmtTH(next)} · ขอรายงานผลตรวจทุกรอบ` : "ครบทุกรอบแล้ว"}</div>
                     </div>
                     <button onClick={()=>drillTo({fix:"open", zone:MA.exclude[0]})} className="tap" style={t.maTile} title="งานค้างในพื้นที่ที่อยู่ในประกัน ต้องแจ้งผู้รับประกันผลงาน ไม่ใช่ MA">
                       <div style={t.maLabel}><Emo e="🛡"/> งานค้างในประกัน ({MA.exclude.join(", ")})</div>
@@ -3027,6 +3134,46 @@ function App() {
           </div>
         </div></Modal>
       )}
+      {maForm && (<Modal>
+        <div style={t.modalBg} onClick={()=>setMaForm(null)}>
+          <div style={{...t.modalCard, maxWidth:620, maxHeight:"92vh", overflowY:"auto"}} onClick={e=>e.stopPropagation()}>
+            <div style={{fontFamily:"inherit", fontWeight:700, fontSize:20, display:"flex", alignItems:"center", gap:10}}><PageIcon kind="ma" size={32}/> ลงบันทึกการเข้างาน MA</div>
+            <div style={t.label}><Emo e="📅"/> วันที่เข้างาน</div>
+            <input type="date" value={maForm.date} onChange={e=>setMaForm({...maForm, date:e.target.value})} style={t.input}/>
+            <div style={t.label}><Emo e="🛠"/> ประเภท</div>
+            <div style={{display:"grid", gridTemplateColumns:"repeat(3, minmax(0,1fr))", gap:9}} className="rb-maTypes">
+              {Object.entries(MA_TYPES).map(([k,x])=>{ const on = maForm.type===k; return (
+                <button key={k} onClick={()=>setMaForm({...maForm, type:k})} className="tap" style={{...t.seg, padding:"12px 8px", borderColor:on?x.c:t.border, background:on?hex(x.c,dark?.14:.1):"transparent", color:on?x.c:t.dim}}>
+                  <span style={{fontSize:22}}><Emo e={x.e}/></span><span>{x.short}</span>
+                </button>); })}
+            </div>
+            <div style={{fontSize:12.5, color:t.dim, marginTop:6}}>{MA_TYPES[maForm.type].hint}</div>
+            <div style={t.label}><Emo e="👤"/> ชื่อช่างที่มา</div>
+            <input value={maForm.tech} onChange={e=>setMaForm({...maForm, tech:e.target.value})} placeholder="เช่น ช่างเอ, ช่างบี" style={t.input}/>
+            <div style={t.label}><Emo e="🔧"/> งานซ่อมที่ทำ <span style={{fontWeight:500}}>({maForm.jobs.length} งาน · แตะเพื่อเลือก)</span></div>
+            <div style={t.maJobPick}>
+              {maOpenJobs.length===0 && <span style={{color:t.dim, fontSize:13}}>ไม่มีงานซ่อมค้าง</span>}
+              {maOpenJobs.map(l=>{ const on = maForm.jobs.includes(l.id); const c = stOf(l.status).dot; return (
+                <button key={l.id} onClick={()=>setMaForm({...maForm, jobs: on ? maForm.jobs.filter(x=>x!==l.id) : [...maForm.jobs, l.id]})} className="tap"
+                  style={{...t.maJobBtn, borderColor:on?c:t.border, background:on?hex(c,dark?.16:.1):"transparent", color:on?c:t.text}}>
+                  {on ? "✓ " : ""}<b>{l.cam||l.zone}</b> <span style={{opacity:.75, fontSize:12}}>{l.status}</span>
+                </button>); })}
+            </div>
+            {maForm.jobs.length>0 && <label style={{display:"flex", gap:8, alignItems:"center", marginTop:10, fontSize:14, cursor:"pointer"}}><input type="checkbox" checked={maForm.closeJobs} onChange={e=>setMaForm({...maForm, closeJobs:e.target.checked})}/> ปิดงานที่เลือกเป็น <b style={{color:"#16A34A"}}>เสร็จแล้ว</b> (ลงวันที่เข้างาน)</label>}
+            <div style={t.label}><Emo e="📝"/> สิ่งที่ทำ / ผลตรวจ</div>
+            <textarea value={maForm.note} onChange={e=>setMaForm({...maForm, note:e.target.value})} rows={3} placeholder="เช่น เปลี่ยนสาย LAN กล้อง RM_SR3_2_002 · ตรวจ NVR ครบ 4 เครื่อง ปกติ" style={{...t.input, resize:"vertical", fontFamily:"inherit"}}/>
+            <div style={t.label}><Emo e="📷"/> แนบรูป / รายงาน</div>
+            {maForm.img
+              ? <div><img src={maForm.img} style={{maxWidth:"100%", maxHeight:200, borderRadius:12}}/><button onClick={()=>setMaForm({...maForm, img:""})} style={{...t.imgDel, position:"static", marginTop:6}}>✕ ลบรูป</button></div>
+              : <label style={t.upload}><span style={{fontSize:24}}><Emo e="📸"/></span><span>แตะเพื่อถ่าย / เลือกรูป</span><input type="file" accept="image/*" onChange={pickMaImg} style={{display:"none"}}/></label>}
+            {!isAdmin && <div style={{...t.note, marginTop:14}}><Emo e="⏳"/> ส่งแล้วไอทีจะตรวจและยืนยัน ก่อนนับเข้าโควตา MA</div>}
+            <div style={{display:"flex", gap:10, marginTop:18}}>
+              <button onClick={()=>setMaForm(null)} className="tap" style={{...t.dashExport, flex:1}}>ยกเลิก</button>
+              <button onClick={saveMa} className="tap" style={{...t.submit, marginTop:0, flex:2}}><Emo e="💾"/> บันทึก</button>
+            </div>
+          </div>
+        </div></Modal>
+      )}
       {showDuty && (<Modal>
         <div style={t.modalBg}>
           {(() => { const sh = curShift(); return (
@@ -3479,6 +3626,22 @@ const MA = {
   exclude: ["RM2"],    // RM2 อยู่ในประกันผลงาน ไม่อยู่ใน MA
 };
 const maToday = () => todayISO();
+// ประเภทการเข้างานตามสัญญา MA
+const MA_TYPES = {
+  onsite: { label:"เข้าหน้างาน (Onsite)", short:"Onsite", e:"👷", c:"#F59E0B", hint:"มาแก้ที่หน้างาน · นับโควตา 3 ครั้ง/ปี" },
+  remote: { label:"แก้ไขทางไกล (Remote)", short:"Remote", e:"🖥", c:"#3B82F6", hint:"แก้ผ่านรีโมต ไม่ได้มาหน้างาน · ไม่นับโควตา" },
+  check:  { label:"ตรวจระบบรอบ 3 เดือน", short:"ตรวจระบบ", e:"📅", c:"#8B5CF6", hint:"ตรวจระบบตามรอบ · แนบรายงานผลตรวจ" },
+};
+// รอบตรวจ 3 เดือน: คืนช่วงวันของแต่ละรอบ [{i, from, to}]
+const maRounds = () => {
+  const out = [];
+  for (let i = 1; i <= 12 / MA.checkMonths; i++) {
+    const a = new Date(MA.start + "T00:00:00"); a.setMonth(a.getMonth() + MA.checkMonths * (i - 1));
+    const b = new Date(MA.start + "T00:00:00"); b.setMonth(b.getMonth() + MA.checkMonths * i); b.setDate(b.getDate() - 1);
+    out.push({ i, from: isoLocal(a), to: isoLocal(b) });
+  }
+  return out;
+};
 const maDaysTo = (iso) => Math.round((new Date(iso+"T00:00:00") - new Date(maToday()+"T00:00:00"))/86400000);
 // ไอคอนหัวข้อแต่ละหน้า: วาดเองสไตล์เดียวกับน้องกล้อง (พาสเทล หน้ายิ้ม แก้มชมพู) เป็นข้อความ SVG คงที่ ไม่มีข้อมูลจากผู้ใช้
 const PAGE_ICONS = {
@@ -3487,6 +3650,7 @@ const PAGE_ICONS = {
   repair: "<path d=\"M18 15 V11.5 Q18 9 20.5 9 H27.5 Q30 9 30 11.5 V15\" fill=\"none\" stroke=\"#E08A1E\" stroke-width=\"2.4\"/><rect x=\"6\" y=\"15\" width=\"36\" height=\"24\" rx=\"7\" fill=\"#FFD9A6\" stroke=\"#E08A1E\" stroke-width=\"2.2\"/><rect x=\"21\" y=\"21\" width=\"6\" height=\"3.6\" rx=\"1.4\" fill=\"#E08A1E\"/><ellipse cx=\"19.8\" cy=\"30\" rx=\"1.5\" ry=\"2.0\" fill=\"#33405C\"/><ellipse cx=\"28.2\" cy=\"30\" rx=\"1.5\" ry=\"2.0\" fill=\"#33405C\"/><circle cx=\"20.35\" cy=\"29.3\" r=\"0.55\" fill=\"#fff\"/><circle cx=\"28.75\" cy=\"29.3\" r=\"0.55\" fill=\"#fff\"/><ellipse cx=\"17.2\" cy=\"33.2\" rx=\"2.3\" ry=\"1.4\" fill=\"#FFB3C7\" opacity=\".85\"/><ellipse cx=\"30.8\" cy=\"33.2\" rx=\"2.3\" ry=\"1.4\" fill=\"#FFB3C7\" opacity=\".85\"/><path d=\"M22.2 32.6 Q24 34.4 25.8 32.6\" fill=\"none\" stroke=\"#33405C\" stroke-width=\"1.3\" stroke-linecap=\"round\"/>",
   dash: "<rect x=\"6\" y=\"8\" width=\"36\" height=\"32\" rx=\"8\" fill=\"#F1EAFE\" stroke=\"#8B6BE0\" stroke-width=\"2.2\"/><rect x=\"12\" y=\"25\" width=\"6\" height=\"10\" rx=\"3\" fill=\"#FFB3C7\"/><rect x=\"21\" y=\"17\" width=\"6\" height=\"18\" rx=\"3\" fill=\"#B49CF5\"/><rect x=\"30\" y=\"21\" width=\"6\" height=\"14\" rx=\"3\" fill=\"#8FC3F7\"/><ellipse cx=\"21.396\" cy=\"12.5\" rx=\"0.9299999999999999\" ry=\"1.24\" fill=\"#33405C\"/><ellipse cx=\"26.604\" cy=\"12.5\" rx=\"0.9299999999999999\" ry=\"1.24\" fill=\"#33405C\"/><circle cx=\"21.737000000000002\" cy=\"12.066\" r=\"0.341\" fill=\"#fff\"/><circle cx=\"26.945\" cy=\"12.066\" r=\"0.341\" fill=\"#fff\"/><ellipse cx=\"19.784\" cy=\"14.484\" rx=\"1.426\" ry=\"0.868\" fill=\"#FFB3C7\" opacity=\".85\"/><ellipse cx=\"28.216\" cy=\"14.484\" rx=\"1.426\" ry=\"0.868\" fill=\"#FFB3C7\" opacity=\".85\"/><path d=\"M22.884 14.112 Q24 15.228 25.116 14.112\" fill=\"none\" stroke=\"#33405C\" stroke-width=\"0.806\" stroke-linecap=\"round\"/>",
   staff: "<path d=\"M17 3 L24 11 L31 3\" fill=\"none\" stroke=\"#5B9BE0\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"9\" y=\"10\" width=\"30\" height=\"34\" rx=\"7\" fill=\"#FFFFFF\" stroke=\"#E0558A\" stroke-width=\"2.3\"/><rect x=\"20\" y=\"8\" width=\"8\" height=\"5\" rx=\"2\" fill=\"#5B9BE0\"/><circle cx=\"24\" cy=\"24\" r=\"8\" fill=\"#FFE3EC\" stroke=\"#E0558A\" stroke-width=\"2\"/><ellipse cx=\"21.75\" cy=\"24.50\" rx=\"0.94\" ry=\"1.24\" fill=\"#33405C\"/><ellipse cx=\"26.25\" cy=\"24.50\" rx=\"0.94\" ry=\"1.24\" fill=\"#33405C\"/><circle cx=\"22.09\" cy=\"24.05\" r=\"0.34\" fill=\"#fff\"/><circle cx=\"26.59\" cy=\"24.05\" r=\"0.34\" fill=\"#fff\"/><ellipse cx=\"20.02\" cy=\"26.45\" rx=\"1.42\" ry=\"0.86\" fill=\"#FF9DB8\" opacity=\".9\"/><ellipse cx=\"27.98\" cy=\"26.45\" rx=\"1.42\" ry=\"0.86\" fill=\"#FF9DB8\" opacity=\".9\"/><path d=\"M22.95 26.07 Q24.00 27.12 25.05 26.07\" fill=\"none\" stroke=\"#33405C\" stroke-width=\"0.83\" stroke-linecap=\"round\"/><path d=\"M16 37 H32\" stroke=\"#F4A9C3\" stroke-width=\"2.4\" stroke-linecap=\"round\"/>",
+  ma: "<rect x=\"10\" y=\"8\" width=\"28\" height=\"34\" rx=\"6\" fill=\"#FFF1DC\" stroke=\"#E08A1E\" stroke-width=\"2.2\"/><rect x=\"17\" y=\"5\" width=\"14\" height=\"7\" rx=\"3.5\" fill=\"#FFD39A\" stroke=\"#E08A1E\" stroke-width=\"2\"/><path d=\"M16 21 l3 3 l6-6\" fill=\"none\" stroke=\"#3FAE6A\" stroke-width=\"2.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M28 21 H32 M16 31 H32\" stroke=\"#F0B46A\" stroke-width=\"2.2\" stroke-linecap=\"round\"/><circle cx=\"34\" cy=\"38\" r=\"6\" fill=\"#B9E6C8\" stroke=\"#3FAE6A\" stroke-width=\"2\"/><path d=\"M31.5 38 l1.8 1.8 l3-3.2\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
   cams: "<g transform=\"translate(-1.5 -0.5) scale(.8)\"><rect x=\"5\" y=\"30\" width=\"7\" height=\"22\" rx=\"3.5\" fill=\"#D6EAFF\" stroke=\"#5B9BE0\" stroke-width=\"2\"/><path d=\"M12 40 H20\" stroke=\"#5B9BE0\" stroke-width=\"3\" stroke-linecap=\"round\"/><g transform=\"rotate(-8 34 28)\"><rect x=\"17\" y=\"14\" width=\"40\" height=\"27\" rx=\"13\" fill=\"#CFE6FF\" stroke=\"#5B9BE0\" stroke-width=\"2.4\"/><circle cx=\"51\" cy=\"27.5\" r=\"9\" fill=\"#FFFFFF\" stroke=\"#5B9BE0\" stroke-width=\"2.4\"/><circle cx=\"51\" cy=\"27.5\" r=\"5.2\" fill=\"#33405C\"/><circle cx=\"53\" cy=\"25.4\" r=\"1.9\" fill=\"#FFFFFF\"/><circle cx=\"49.3\" cy=\"29.4\" r=\".9\" fill=\"#FFFFFF\"/><ellipse cx=\"28\" cy=\"26\" rx=\"1.9\" ry=\"2.5\" fill=\"#33405C\"/><ellipse cx=\"37\" cy=\"26\" rx=\"1.9\" ry=\"2.5\" fill=\"#33405C\"/><circle cx=\"28.7\" cy=\"25.2\" r=\".7\" fill=\"#fff\"/><circle cx=\"37.7\" cy=\"25.2\" r=\".7\" fill=\"#fff\"/><ellipse cx=\"24.5\" cy=\"31\" rx=\"3\" ry=\"1.8\" fill=\"#FFB3C7\" opacity=\".85\"/><ellipse cx=\"40.5\" cy=\"31\" rx=\"3\" ry=\"1.8\" fill=\"#FFB3C7\" opacity=\".85\"/><path d=\"M30 30.5 Q32.5 33 35 30.5\" fill=\"none\" stroke=\"#33405C\" stroke-width=\"1.6\" stroke-linecap=\"round\"/><circle cx=\"23\" cy=\"18.6\" r=\"2.2\" fill=\"#FF7A9C\"/></g></g>"
 };
 function PageIcon({ kind, size = 38 }) {
@@ -3616,7 +3780,7 @@ function mk(dark){
     dBtnEdit:{flex:"1 1 auto", padding:"11px 16px", borderRadius:12, border:`1px solid ${hexA("#F59E0B",.45,dark)}`, background:hexA("#F59E0B",dark?.16:.12,dark), color:dark?"#FBBF24":"#B45309", fontSize:14.5, fontWeight:600, whiteSpace:"nowrap"},
     dBtnClose:{flex:"1 1 auto", padding:"11px 16px", borderRadius:12, border:`1px solid ${hexA("#EF4444",.4,dark)}`, background:hexA("#EF4444",dark?.14:.09,dark), color:dark?"#F87171":"#DC2626", fontSize:14.5, fontWeight:600, whiteSpace:"nowrap"},
     actCol:{display:"flex", gap:6, alignItems:"center", justifyContent:"flex-end", whiteSpace:"nowrap"},  // ปุ่มแก้ไข/ลบ อยู่แถวเดียวกัน
-    td:{padding:"15px 14px", verticalAlign:"top", fontSize:14.5},
+    td:{padding:"15px 14px", verticalAlign:"top", fontSize:14.5, overflowWrap:"break-word"},
     dHead:{display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, flexWrap:"wrap", marginBottom:12},
     dDate:{fontSize:13, color:dim, fontWeight:600},
     dCam:{fontFamily:mono, fontSize:19, fontWeight:700, color:text, wordBreak:"break-all"},
@@ -3879,6 +4043,17 @@ function mk(dark){
     dutyHeroSub:{fontSize:12.5, color:dark?"#DDE6F3":"#4A5A7A", display:"inline-flex", alignItems:"center", gap:5, fontWeight:600},
     dutyBubble:{position:"absolute", top:0, right:30, background:"#fff", color:"#1D2B4F", fontSize:11.5, fontWeight:700, padding:"5px 11px", borderRadius:14, whiteSpace:"nowrap", boxShadow:"0 4px 12px rgba(60,80,140,.15)"},
     dutyBubbleTail:{position:"absolute", bottom:-5, left:22, width:10, height:10, background:"#fff", transform:"rotate(45deg)", borderRadius:2},
+    maSum:{display:"grid", gridTemplateColumns:"repeat(3, minmax(0,1fr))", gap:14},
+    maRound:(o)=>{ const done=o.done, past=o.past; return ({width:30, height:30, borderRadius:"50%", display:"inline-flex", alignItems:"center", justifyContent:"center", fontSize:13, fontWeight:700, background:done?"#22C55E":(past?hexA("#EF4444",.12,dark):surf2), color:done?"#fff":(past?"#EF4444":dim), border:`1px solid ${done?"#22C55E":(past?hexA("#EF4444",.4,dark):border)}`}); },
+    maRow:{background:surf, border:`1px solid ${border}`, borderLeft:"5px solid", borderRadius:18, padding:"16px 18px", boxShadow:dark?"none":"0 2px 10px rgba(90,75,30,.05)"},
+    maTypePill:(c)=>({display:"inline-flex", alignItems:"center", gap:5, padding:"4px 11px", borderRadius:999, fontSize:13, fontWeight:700, color:c, background:hexA(c,dark?.16:.1,dark)}),
+    maStPill:(c)=>({display:"inline-flex", alignItems:"center", gap:5, padding:"4px 11px", borderRadius:999, fontSize:12.5, fontWeight:600, color:c, border:`1px solid ${hexA(c,.4,dark)}`}),
+    maJob:{display:"inline-flex", alignItems:"center", gap:4, padding:"3px 10px", borderRadius:999, fontSize:12.5, background:surf2, border:`1px solid ${border}`, fontFamily:mono},
+    maActs:{display:"flex", gap:8, alignItems:"center", flexWrap:"wrap", marginTop:12, paddingTop:12, borderTop:`1px dashed ${border}`},
+    maTypeBtn:(o)=>{ const c=o.c, on=o.on; return ({padding:"6px 12px", borderRadius:10, fontSize:12.5, fontWeight:600, border:`1.5px solid ${on?c:border}`, background:on?hexA(c,dark?.16:.1,dark):"transparent", color:on?c:dim}); },
+    maBtn:(o)=>{ const c=o.c, solid=o.solid; return ({padding:"8px 16px", borderRadius:11, fontSize:13.5, fontWeight:700, border:`1.5px solid ${solid?c:hexA(c,.45,dark)}`, background:solid?c:"transparent", color:solid?"#fff":c, display:"inline-flex", alignItems:"center", gap:6}); },
+    maJobPick:{display:"flex", flexWrap:"wrap", gap:7, maxHeight:210, overflowY:"auto", padding:4},
+    maJobBtn:{padding:"7px 12px", borderRadius:11, border:"1.5px solid", fontSize:13, display:"inline-flex", gap:6, alignItems:"center"},
     dutyFlow:{display:"grid", gridTemplateColumns:"repeat(4, minmax(0,1fr))", gap:14},
     dutyStep:(c)=>({position:"relative", background:hexA(c,dark?.12:.07,dark), border:`1.5px solid ${hexA(c,dark?.35:.28,dark)}`, borderRadius:20, padding:"12px 13px", display:"flex", flexDirection:"column", gap:7}),
     dutyArrow:(c)=>({position:"absolute", right:-17, top:"50%", transform:"translateY(-50%)", width:20, height:20, borderRadius:"50%", background:c, color:"#fff", display:"flex", alignItems:"center", justifyContent:"center", fontSize:16, fontWeight:800, lineHeight:1, zIndex:2, boxShadow:`0 0 0 3px ${dark?surf:"#FFFDF8"}`}),
