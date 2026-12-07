@@ -63,6 +63,11 @@
     .rb-dutyFlow{grid-template-columns:minmax(0,1fr) !important;}
     .rb-maSum{grid-template-columns:minmax(0,1fr) !important; gap:10px !important;}
     .rb-actCams{display:none !important;}
+    .rb-actNum{font-size:34px !important; margin:10px 0 4px !important;}
+    .rb-actMark, .rb-actArrow, .rb-actUnit{display:none !important;}
+    .rb-actHead{flex-direction:column !important; align-items:flex-start !important; gap:6px !important;}
+    .rb-actLbl{white-space:normal !important; font-size:12px !important; line-height:1.3 !important; min-height:32px; width:100%;}
+    .rb-actIco{width:30px !important; height:30px !important; border-radius:10px !important; font-size:15px !important;}
     .rb-headBtn{margin-right:0 !important;}
     .rb-filterBar{display:grid !important; grid-template-columns:repeat(2, minmax(0,1fr)) !important; gap:8px !important;}
     .rb-filterBar > *{width:100% !important; min-width:0 !important; max-width:none !important;}
@@ -93,13 +98,19 @@
     .rb-wrap [style*="grid-template-columns: 1fr 1fr"]{grid-template-columns:minmax(0,1fr) !important;}
     .rb-statGrid{grid-template-columns:repeat(2,minmax(0,1fr)) !important;}
     .rb-heroGrid{grid-template-columns:repeat(3, minmax(0,1fr)) !important; gap:10px !important;}
-    .rb-heroGrid > :first-child{grid-column:1 / -1;}
+    .rb-heroGrid > :first-child, .rb-heroGrid > .rb-pendPanel{grid-column:1 / -1;}
+    .rb-pendPanel{padding:14px 14px 6px !important;}
+    .rb-pendRow{gap:11px !important; min-height:58px !important;}
+    .rb-pendAge{font-size:10.5px !important; padding:3px 7px !important;}
+    .rb-ageLong, .rb-pendDesc{display:none !important;}
+    .rb-pendRow > span:nth-child(2) > span:first-child{white-space:nowrap; font-size:13.5px !important;}
     .rb-heroGrid > button:not(:first-child){padding:12px 10px !important; border-radius:14px !important; min-width:0; gap:4px;}
     .rb-heroGrid > button:not(:first-child) > div:first-child{flex-direction:column !important; align-items:flex-start !important; gap:3px !important;}
     .rb-heroGrid > button:not(:first-child) > div:first-child > span:last-child{font-size:11.5px !important; white-space:nowrap; letter-spacing:-.2px;}
     .rb-heroGrid > button:not(:first-child) > div:nth-child(2){font-size:30px !important; margin:4px 0 !important; line-height:1.1 !important;}
     .rb-heroGrid > button:not(:first-child) > div:nth-child(3){font-size:11px !important; line-height:1.35 !important;}
     .rb-miniGrid{grid-template-columns:repeat(2,minmax(0,1fr)) !important;}
+    .rb-miniGrid > :first-child{grid-column:1 / -1;}
     .rb-wrap{padding:18px 16px 50px !important;}
     .rb-tableWrap{overflow-x:auto !important;}
 
@@ -1136,13 +1147,10 @@ function App() {
   const pendingInstall = useMemo(()=> (logs||[]).filter(l=>needsFix(l.status) && normFix(l.fix)===WAIT_INSTALL).length, [logs]);
   const pendingClean = useMemo(()=> (logs||[]).filter(l=>needsFix(l.status) && normFix(l.fix)===WAIT_CLEAN).length, [logs]);
   // รายชื่อกล้องตัวอย่างในการ์ดงานค้าง (แดชบอร์ด) ให้การ์ดมีข้อมูลเต็มพื้นที่ ไม่โล่ง
-  const tileCams = (step, c) => {
+  const pendAge = (step) => {
     const ls = (logs||[]).filter(l=>needsFix(l.status) && !fixDone(l) && normFix(l.fix)===step);
-    if (!ls.length) return <div className="rb-actCams" style={{fontSize:12, color:t.dim, marginTop:4, paddingTop:10, borderTop:`1px dashed ${t.dim}33`}}>ไม่มีงานค้าง</div>;
-    return <div className="rb-actCams" style={{display:"flex", flexWrap:"wrap", gap:5, marginTop:4, paddingTop:10, borderTop:`1px dashed ${t.dim}33`}}>
-      {ls.slice(0,6).map(l=><span key={l.id} style={{fontFamily:mono, fontSize:11.5, padding:"2px 8px", borderRadius:999, background:hex(c,dark?.14:.09), color:c, maxWidth:"100%", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>{l.cam||l.zone}</span>)}
-      {ls.length>6 && <span style={{fontSize:11.5, color:t.dim, alignSelf:"center"}}>+{ls.length-6}</span>}
-    </div>;
+    const oldest = ls.reduce((m,l)=> (l.date && (!m || l.date<m)) ? l.date : m, "");
+    return { n: ls.length, days: oldest ? Math.max(0, Math.round((new Date(todayISO())-new Date(oldest))/86400000)) : 0 };
   };
   const topCams = useMemo(() => { const m={}; dashView.filter(l=>l.status==="กล้องดับ"&&l.cam).forEach(l=>m[l.cam]=(m[l.cam]||0)+1); return Object.entries(m).sort((a,b)=>b[1]-a[1]).slice(0,6); }, [dashView]);
   const zoneStats = useMemo(() => { const m={}; ZONES.forEach(z=>m[z]=0); dashView.filter(l=>l.status==="กล้องดับ"&&l.zone).forEach(l=>m[l.zone]=(m[l.zone]||0)+1); return m; }, [dashView]);
@@ -1985,9 +1993,8 @@ function App() {
       </aside>
 
       {/* ===== MAIN ===== */}
+      <button onClick={()=>setDark(!dark)} className="tap rb-theme" style={t.themeToggle} title={dark?"โหมดสว่าง":"โหมดมืด"}><Emo e={dark?"☀️":"🌙"}/></button>
       <main style={t.main}>
-        {/* ปุ่มโหมดกลางคืน: อยู่มุมขวาบน เลื่อนหน้าลงแล้วเลื่อนหายไปพร้อมหัวหน้า ไม่ลอยทับเนื้อหา */}
-        <button onClick={()=>setDark(!dark)} className="tap rb-theme" style={{...t.themeToggle, position:"absolute"}} title={dark?"โหมดสว่าง":"โหมดมืด"}><Emo e={dark?"☀️":"🌙"}/></button>
         {nav==="record" && (
           <div style={t.wrap} className="rb-wrap">
             <div style={t.pageHead}>
@@ -2391,6 +2398,7 @@ function App() {
                   ? <Pick t={t} value={mFilter} onChange={setMFilter} style={t.select} options={[["all","ทุกเดือน"], ...months.map(m=>[m, `${TH_M[+m.slice(5)-1]} ${+m.slice(0,4)+543}`])]}/>
                   : <input type="date" value={dayFilter} onChange={e=>setDayFilter(e.target.value)} style={t.select}/>
                 }
+                <button onClick={exportX} className="tap" style={t.exportBtn}><Emo e="⬇"/> ส่งออก Excel</button>
               </div>
             </div>
             {/* แถวหลัก: สุขภาพกล้องรวม + งานที่ต้องตามวันนี้ */}
@@ -2436,29 +2444,29 @@ function App() {
                 );
               })()}
 
-              <button onClick={()=>drillTo({fix:"wait_repair", now:true})} className="tap"
-                      style={{...t.actTile, borderLeftColor:"#F59E0B", opacity:pendingRepair?1:.6}} title="งานที่ต้องตามช่างมาซ่อม">
-                <div style={t.actTop}><span style={{fontSize:16}}><Emo e="🔧"/></span><span style={t.actLabel}>รอซ่อม</span></div>
-                <div><div style={{...t.actNum, color:pendingRepair?"#F59E0B":t.dim}}>{pendingRepair}</div>
-                <div style={t.actDesc}>ต้องตามช่าง</div></div>
-                {tileCams(WAIT_REPAIR, "#F59E0B")}
-              </button>
-
-              <button onClick={()=>drillTo({fix:"wait_install", now:true})} className="tap"
-                      style={{...t.actTile, borderLeftColor:"#0EA5E9", opacity:pendingInstall?1:.6}} title="กล้องที่ถอดไว้ รอติดตั้งกลับ">
-                <div style={t.actTop}><span style={{fontSize:16}}><Emo e="🔌"/></span><span style={t.actLabel}>รอติดตั้งกลับ</span></div>
-                <div><div style={{...t.actNum, color:pendingInstall?"#0EA5E9":t.dim}}>{pendingInstall}</div>
-                <div style={t.actDesc}>รอหน้างานพร้อม</div></div>
-                {tileCams(WAIT_INSTALL, "#0EA5E9")}
-              </button>
-
-              <button onClick={()=>drillTo({fix:"wait_clean", now:true})} className="tap"
-                      style={{...t.actTile, borderLeftColor:"#A0784F", opacity:pendingClean?1:.6}} title="กล้องสกปรก มีหยากไย่ ฝุ่น หรือของบังหน้ากล้อง">
-                <div style={t.actTop}><span style={{fontSize:16}}><Emo e="🧽"/></span><span style={t.actLabel}>รอทำความสะอาด</span></div>
-                <div><div style={{...t.actNum, color:pendingClean?"#A0784F":t.dim}}>{pendingClean}</div>
-                <div style={t.actDesc}>หยากไย่ ฝุ่น</div></div>
-                {tileCams(WAIT_CLEAN, "#A0784F")}
-              </button>
+              {/* งานค้างที่ต้องติดตาม: รายการ 3 แถว อ่านง่าย กดแล้วไปดูรายการ */}
+              <div style={t.pendPanel} className="rb-pendPanel">
+                <div style={t.pendHead}>
+                  <span style={{fontSize:14.5, fontWeight:700}}><Emo e="📋"/> งานค้างที่ต้องติดตาม</span>
+                  <span style={{fontSize:12, color:t.dim}}>รวม {pendingRepair+pendingInstall+pendingClean} งาน</span>
+                </div>
+                {[
+                  {fx:"wait_repair",  step:WAIT_REPAIR,  n:pendingRepair,  c:"#F59E0B", e:"🔧", label:"รอซ่อม",        desc:"ต้องตามช่างมาซ่อม"},
+                  {fx:"wait_install", step:WAIT_INSTALL, n:pendingInstall, c:"#0EA5E9", e:"🔌", label:"รอติดตั้งกลับ", desc:"ถอดไว้ รอหน้างานพร้อม"},
+                  {fx:"wait_clean",   step:WAIT_CLEAN,   n:pendingClean,   c:"#A0784F", e:"🧽", label:"รอทำความสะอาด", desc:"หยากไย่ ฝุ่น บังกล้อง"},
+                ].map((x,i) => { const ag = pendAge(x.step); const late = ag.n && ag.days>7; return (
+                  <button key={x.fx} onClick={()=>drillTo({fix:x.fx, now:true})} className="tap rb-pendRow" title={`ดูรายการ${x.label}`}
+                          style={{...t.pendRow, borderTop:i?`1px solid ${t.dim}26`:"none", opacity:x.n?1:.55}}>
+                    <span style={{...t.pendIco, background:hex(x.c, dark?.2:.13)}}><Emo e={x.e}/></span>
+                    <span style={{flex:1, minWidth:0}}>
+                      <span style={{display:"block", fontSize:14, fontWeight:700}}>{x.label}</span>
+                      <span className="rb-pendDesc" style={{display:"block", fontSize:12, color:t.dim, marginTop:2, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis"}}>{x.desc}</span>
+                    </span>
+                    {x.n>0 && <span className="rb-pendAge" style={{...t.pendAge, color:late?"#DC2626":t.dim, background:late?hex("#EF4444",dark?.16:.09):"transparent"}}>ค้าง<span className="rb-ageLong">นานสุด</span> {ag.days} วัน</span>}
+                    <span style={{...t.pendNum, color:x.n?x.c:t.dim}}>{x.n}</span>
+                    <span style={{color:t.dim, fontSize:18, marginLeft:2}}>›</span>
+                  </button>); })}
+              </div>
             </div>
 
             {isAdmin && (() => {
@@ -2516,7 +2524,11 @@ function App() {
               );
             })()}
             {/* แถวรอง: สถิติตามประเภทเหตุการณ์ในช่วงที่เลือก */}
-            <div style={t.miniHead}>เหตุการณ์ · {dashMode==="day" ? fmtTH(dayFilter) : (mFilter==="all" ? "ทุกเดือน" : TH_M[+mFilter.slice(5)-1])}</div>
+            <div style={{...t.panel, marginBottom:18}}>
+            <div style={{display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, marginBottom:14}}>
+              <div style={{...t.panelTitle, marginBottom:0}}><Emo e="📊"/> เหตุการณ์ที่บันทึก · {dashMode==="day" ? fmtTH(dayFilter) : (mFilter==="all" ? "ทุกเดือน" : TH_M[+mFilter.slice(5)-1])}</div>
+              <span style={{fontSize:12, color:t.dim}}>รวม {Object.values(dashCounts).reduce((a,b)=>a+b,0)} ครั้ง</span>
+            </div>
             <div style={t.miniGrid} className="rb-miniGrid">
               {Object.entries(dashCounts).map(([k,v])=>{
                 const track = needsFix(k);
@@ -2526,15 +2538,18 @@ function App() {
                           style={{...t.miniTile, opacity:v?1:.5}}
                           title={track ? `${k} ค้าง ${open} จากทั้งหมด ${v} ครั้ง` : `${k} ${v} ครั้ง`}>
                     <div style={t.miniTop}>
-                      <span style={{fontSize:18}}><Emo e={stOf(k).emoji}/></span>
+                      <span style={{fontSize:16}}><Emo e={stOf(k).emoji}/></span>
+                      <span style={t.miniLabel}>{k}</span>
+                    </div>
+                    <div style={{display:"flex", alignItems:"baseline", gap:5, marginTop:10}}>
                       <span style={{...t.miniNum, color: v ? stOf(k).dot : t.dim}}>{v}</span>
                       <span style={t.miniUnit}>ครั้ง</span>
                     </div>
-                    <div style={t.miniLabel}>{k}</div>
-                    <div style={{...t.miniSub, color:"#F59E0B"}}>{track && open ? `ค้าง ${open}` : "\u00A0"}</div>
+                    <div style={{...t.miniSub, color:track&&open?"#D97706":t.dim}}>{track ? (open ? `ค้าง ${open}` : "ปิดครบแล้ว") : "\u00A0"}</div>
                   </button>
                 );
               })}
+            </div>
             </div>
 
             {trend.length > 1 && (
@@ -2566,7 +2581,9 @@ function App() {
               </div>
               <div style={t.panel}>
                 <div style={t.panelTitle}><Emo e="📍"/> กล้องดับแยกตามพื้นที่</div>
-                {ZONES.map(z=>{ const n=zoneStats[z]; const mx=Math.max(1,...Object.values(zoneStats));
+                {(() => { const zs = ZONES.filter(z=>zoneStats[z]>0).sort((a,b)=>zoneStats[b]-zoneStats[a]); const rest = ZONES.length - zs.length; return <>
+                {zs.length===0 && <div style={t.empty}>ไม่มีกล้องดับในช่วงนี้</div>}
+                {zs.map(z=>{ const n=zoneStats[z]; const mx=Math.max(1,...Object.values(zoneStats));
                   return <div key={z} style={{...t.rankRow, cursor:"pointer"}} onClick={()=>drillTo({status:"กล้องดับ", zone:z})} title={`ดูกล้องดับในพื้นที่ ${z}`}>
                     <span style={{fontSize:18, width:28}}><Emo e={ZONE_EMOJI[z]}/></span>
                     <span style={t.rankCam}>{z}</span>
@@ -2574,9 +2591,10 @@ function App() {
                     <span style={{...t.rankN, color:ZONE_COLOR[z]||"#64748B"}}>{n}</span>
                   </div>;
                 })}
+                {rest>0 && zs.length>0 && <div style={{fontSize:12, color:t.dim, marginTop:10, paddingTop:10, borderTop:`1px dashed ${t.dim}33`}}><Emo e="✅"/> อีก {rest} พื้นที่ไม่มีกล้องดับ</div>}
+                </>; })()}
               </div>
             </div>
-            <button onClick={exportX} className="tap" style={{...t.submit, maxWidth:320, margin:"24px auto 0", background:"linear-gradient(135deg,#2E8B3D,#14532D)"}}><Emo e="⬇"/> ส่งออกรายงาน Excel</button>
           </div>
         )}
 
@@ -3732,6 +3750,11 @@ function mk(dark){
 
     main:{flex:1, minWidth:0, overflowX:"clip", position:"relative"},  // clip (ไม่ใช่ hidden) ไม่งั้นปุ่มที่ติดขอบจอจะไม่ทำงาน
     wrap:{maxWidth:1240, margin:"0 auto", padding:"34px 40px 70px"},
+    topBar:{position:"sticky", top:0, zIndex:30, height:60, display:"flex", alignItems:"center", justifyContent:"space-between", padding:"0 max(40px, calc((100% - 1240px)/2 + 40px))", background:dark?"rgba(20,22,28,.78)":"rgba(255,252,243,.82)", backdropFilter:"blur(14px)", WebkitBackdropFilter:"blur(14px)", borderBottom:`1px solid ${border}`},
+    topIsland:{maxWidth:1160, margin:"0 auto", height:58, display:"flex", alignItems:"center", justifyContent:"space-between", padding:"0 12px 0 14px", borderRadius:18, background:dark?"rgba(22,26,33,.85)":"rgba(255,255,255,.88)", backdropFilter:"blur(14px)", WebkitBackdropFilter:"blur(14px)", border:`1px solid ${border}`, boxShadow:dark?"0 8px 24px rgba(0,0,0,.35)":"0 8px 24px rgba(90,75,30,.10)"},
+    topCrumb:{display:"flex", alignItems:"center", gap:8, fontSize:14, color:text},
+    topChip:{display:"inline-flex", alignItems:"center", gap:6, padding:"7px 13px", borderRadius:999, background:surf, border:`1px solid ${border}`, fontSize:13, fontWeight:600, color:text, whiteSpace:"nowrap"},
+    topBtn:{width:38, height:38, borderRadius:12, border:`1px solid ${border}`, background:surf, fontSize:17, display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer"},
     pageHead:{display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:22, gap:16, flexWrap:"wrap", minHeight:62},  // สูงเท่ากันทุกหน้า เนื้อหาจะได้เริ่มที่ระดับเดียวกัน
     h1:{fontFamily:head, fontSize:28, fontWeight:700, letterSpacing:-.4, lineHeight:1.15, display:"flex", alignItems:"center", gap:14},
     // กล่องอีโมจิหน้าหัวข้อ สีประจำแต่ละหน้า
@@ -3859,14 +3882,20 @@ function mk(dark){
     editBtn:{background:hexA("#3B82F6",dark?.14:.1,dark), border:`1px solid ${hexA("#3B82F6",.32,dark)}`, borderRadius:9, padding:"6px 9px", fontSize:13.5, color:"#3B82F6", fontWeight:600},
 
     trendWrap:{display:"flex", alignItems:"flex-end", justifyContent:"flex-start", gap:8, height:124, marginTop:8},
-    trendCol:{flex:1, minWidth:20, maxWidth:54, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"flex-end", height:"100%", cursor:"default"},
+    trendCol:{flex:1, minWidth:14, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"flex-end", height:"100%", cursor:"default"},
     trendNum:{fontSize:10.5, color:dim, fontWeight:700, marginBottom:4},
     trendBar:{width:"100%", maxWidth:26, borderRadius:"6px 6px 2px 2px", background:`linear-gradient(180deg,${accent},${hexA(accent,.55,dark)})`},
     trendBarZero:{width:"100%", maxWidth:26, height:3, borderRadius:3, background:hexA("#94A3B8",dark?.3:.22,dark)},
     trendDay:{fontSize:10.5, color:dim, marginTop:6},
     trendFoot:{fontSize:11, color:dim, marginTop:10},
     rankBadge:{width:22, height:22, borderRadius:7, display:"flex", alignItems:"center", justifyContent:"center", fontSize:11.5, fontWeight:800, flexShrink:0},
-    heroGrid:{display:"grid", gridTemplateColumns:"1.7fr 1fr 1fr 1fr", gap:14, marginBottom:18},
+    heroGrid:{display:"grid", gridTemplateColumns:"minmax(0,1fr) minmax(0,1.15fr)", gap:14, marginBottom:18},
+    pendPanel:{background:surf, border:`1px solid ${border}`, borderRadius:18, boxShadow:shadow, padding:"16px 18px 8px", display:"flex", flexDirection:"column"},
+    pendHead:{display:"flex", alignItems:"center", justifyContent:"space-between", paddingBottom:8},
+    pendRow:{flex:1, display:"flex", alignItems:"center", gap:14, padding:"12px 4px", background:"transparent", border:"none", textAlign:"left", cursor:"pointer", fontFamily:"inherit", color:"inherit", minHeight:64},
+    pendIco:{width:42, height:42, borderRadius:13, display:"flex", alignItems:"center", justifyContent:"center", fontSize:19, flexShrink:0},
+    pendAge:{fontSize:11.5, fontWeight:600, padding:"4px 9px", borderRadius:999, whiteSpace:"nowrap"},
+    pendNum:{fontSize:30, fontWeight:800, minWidth:44, textAlign:"right", letterSpacing:"-1px", lineHeight:1},
     heroCard:{background:surf, border:`1px solid ${border}`, borderRadius:18, padding:"18px 22px", textAlign:"left", boxShadow:shadow, cursor:"pointer", fontFamily:"inherit", display:"flex", flexDirection:"column", justifyContent:"flex-start", gap:10},
     heroLabel:{fontSize:12.5, color:dim, fontWeight:600, letterSpacing:".2px"},
     heroRow:{display:"flex", alignItems:"baseline", gap:9, marginTop:6, flexWrap:"wrap"},
@@ -3883,16 +3912,16 @@ function mk(dark){
     openPillUnit:{fontSize:11.5, fontWeight:600, opacity:.8},
     actTile:{background:surf, border:`1px solid ${border}`, borderLeft:"4px solid", borderRadius:16, padding:"18px 18px", textAlign:"left", boxShadow:shadow, cursor:"pointer", fontFamily:"inherit", display:"flex", flexDirection:"column", justifyContent:"flex-start", gap:10},
     actTop:{display:"flex", alignItems:"center", gap:7},
-    actNum:{fontSize:34, fontWeight:800, lineHeight:1, margin:"10px 0 4px", letterSpacing:"-1px"},
+    actNum:{fontSize:56, fontWeight:800, lineHeight:1, margin:"20px 0 6px", letterSpacing:"-1px"},
     actLabel:{fontSize:13.5, fontWeight:700, color:text},
     actDesc:{fontSize:11.5, color:dim, marginTop:2},
     miniHead:{fontSize:13, color:dim, fontWeight:600, marginBottom:11},
-    miniGrid:{display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:13, marginBottom:20},
-    miniTile:{background:surf, border:`1px solid ${border}`, borderRadius:15, padding:"16px 18px", textAlign:"left", cursor:"pointer", fontFamily:"inherit", minHeight:108, boxShadow:shadow, display:"flex", flexDirection:"column", justifyContent:"space-between"},
-    miniTop:{display:"flex", alignItems:"baseline", gap:8},
+    miniGrid:{display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(128px, 1fr))", gap:10},
+    miniTile:{background:surf2, border:`1px solid ${border}`, borderRadius:14, padding:"13px 14px", textAlign:"left", cursor:"pointer", fontFamily:"inherit", color:text, minWidth:0, display:"flex", flexDirection:"column"},
+    miniTop:{display:"flex", alignItems:"center", gap:6, minWidth:0},
     miniNum:{fontSize:30, fontWeight:800, lineHeight:1, letterSpacing:"-.5px"},
     miniUnit:{fontSize:11.5, color:dim, fontWeight:600},
-    miniLabel:{fontSize:14, color:text, fontWeight:700, marginTop:9, lineHeight:1.3},
+    miniLabel:{fontSize:12.5, color:text, fontWeight:700, lineHeight:1.3, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis"},
     miniSub:{fontSize:12, marginTop:3, fontWeight:600},
     statGrid:{display:"grid", gridTemplateColumns:"repeat(4,1fr)", gap:16, marginBottom:20},
     bigStat:{background:surf, border:`1px solid ${border}`, borderRadius:18, padding:"26px 18px", textAlign:"center", boxShadow:dark?"0 4px 24px rgba(0,0,0,.2)":"0 2px 12px rgba(60,50,20,.05)"},
@@ -4046,7 +4075,7 @@ function mk(dark){
     maPillOn:{fontSize:12, fontWeight:700, padding:"6px 12px", borderRadius:999, background:hexA("#16A34A",.12,dark), border:`1px solid ${hexA("#16A34A",.4,dark)}`, color:"#16A34A", whiteSpace:"nowrap"},
     maPillWarn:{fontSize:12, fontWeight:700, padding:"6px 12px", borderRadius:999, background:hexA("#F59E0B",.14,dark), border:`1px solid ${hexA("#F59E0B",.45,dark)}`, color:"#D97706", whiteSpace:"nowrap"},
     maGrid:{display:"grid", gridTemplateColumns:"repeat(4, 1fr)", gap:10},
-    maTile:{textAlign:"left", padding:"13px 14px", borderRadius:14, border:`1px solid ${border}`, background:surf2, color:text, fontFamily:"inherit", minWidth:0, cursor:"default"},
+    maTile:{textAlign:"left", display:"flex", flexDirection:"column", justifyContent:"flex-start", padding:"13px 14px", borderRadius:14, border:`1px solid ${border}`, background:surf2, color:text, fontFamily:"inherit", minWidth:0, cursor:"default"},
     maTileBad:{border:"1px solid rgba(239,68,68,.45)", background:hexA("#EF4444",dark?.12:.06,dark), cursor:"pointer"},
     maLabel:{fontSize:12, fontWeight:700, color:dim, display:"flex", alignItems:"center", gap:5},
     maNum:{fontFamily:head, fontSize:26, fontWeight:700, marginTop:4, lineHeight:1.2},
