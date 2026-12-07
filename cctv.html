@@ -61,6 +61,13 @@
     .rb-dutyGrid{grid-template-columns:minmax(0,1fr) !important;}
     .rb-dutyCols{grid-template-columns:minmax(0,1fr) !important;}
     .rb-dutyFlow{grid-template-columns:minmax(0,1fr) !important;}
+    .rb-maSum{grid-template-columns:minmax(0,1fr) !important; gap:10px !important;}
+    .rb-actCams{display:none !important;}
+    .rb-headBtn{margin-right:0 !important;}
+    .rb-filterBar{display:grid !important; grid-template-columns:repeat(2, minmax(0,1fr)) !important; gap:8px !important;}
+    .rb-filterBar > *{width:100% !important; min-width:0 !important; max-width:none !important;}
+    .rb-filterBar > .rb-hideM{display:none !important;}
+    .rb-filterBar > :first-child, .rb-filterBar > input:not([type="date"]), .rb-filterBar > button:last-child{grid-column:1 / -1;}
     .rb-dutyArrow{display:none !important;}
     .rb-dutyTitle{font-size:21px !important;}
     .rb-dutyOpen{margin-right:0 !important;}
@@ -1128,6 +1135,15 @@ function App() {
   const pendingRepair = useMemo(()=> (logs||[]).filter(l=>needsFix(l.status) && normFix(l.fix)===WAIT_REPAIR).length, [logs]);
   const pendingInstall = useMemo(()=> (logs||[]).filter(l=>needsFix(l.status) && normFix(l.fix)===WAIT_INSTALL).length, [logs]);
   const pendingClean = useMemo(()=> (logs||[]).filter(l=>needsFix(l.status) && normFix(l.fix)===WAIT_CLEAN).length, [logs]);
+  // รายชื่อกล้องตัวอย่างในการ์ดงานค้าง (แดชบอร์ด) ให้การ์ดมีข้อมูลเต็มพื้นที่ ไม่โล่ง
+  const tileCams = (step, c) => {
+    const ls = (logs||[]).filter(l=>needsFix(l.status) && !fixDone(l) && normFix(l.fix)===step);
+    if (!ls.length) return <div className="rb-actCams" style={{fontSize:12, color:t.dim, marginTop:4, paddingTop:10, borderTop:`1px dashed ${t.dim}33`}}>ไม่มีงานค้าง</div>;
+    return <div className="rb-actCams" style={{display:"flex", flexWrap:"wrap", gap:5, marginTop:4, paddingTop:10, borderTop:`1px dashed ${t.dim}33`}}>
+      {ls.slice(0,6).map(l=><span key={l.id} style={{fontFamily:mono, fontSize:11.5, padding:"2px 8px", borderRadius:999, background:hex(c,dark?.14:.09), color:c, maxWidth:"100%", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>{l.cam||l.zone}</span>)}
+      {ls.length>6 && <span style={{fontSize:11.5, color:t.dim, alignSelf:"center"}}>+{ls.length-6}</span>}
+    </div>;
+  };
   const topCams = useMemo(() => { const m={}; dashView.filter(l=>l.status==="กล้องดับ"&&l.cam).forEach(l=>m[l.cam]=(m[l.cam]||0)+1); return Object.entries(m).sort((a,b)=>b[1]-a[1]).slice(0,6); }, [dashView]);
   const zoneStats = useMemo(() => { const m={}; ZONES.forEach(z=>m[z]=0); dashView.filter(l=>l.status==="กล้องดับ"&&l.zone).forEach(l=>m[l.zone]=(m[l.zone]||0)+1); return m; }, [dashView]);
 
@@ -2125,7 +2141,7 @@ function App() {
               <button onClick={exportX} className="tap" style={{...t.exportBtn, marginRight:52}}><Emo e="⬇"/> ส่งออก Excel{mFilter!=="all" && ` (${TH_M[+mFilter.slice(5)-1]})`}</button>
             </div>
 
-            <div style={t.filterBar}>
+            <div style={t.filterBar} className="rb-filterBar">
               <div style={t.dashToggle}>
                 <button onClick={()=>setHistMode("month")} className="tap" style={histMode==="month"?t.dashTgOn:t.dashTg}>เลือกเดือน</button>
                 <button onClick={()=>setHistMode("day")} className="tap" style={histMode==="day"?t.dashTgOn:t.dashTg}>เลือกวัน</button>
@@ -2238,11 +2254,12 @@ function App() {
             ) : (
             <div style={t.tableWrap} className="rb-tableWrap">
               {/* ความกว้างคอลัมน์คงที่ ทุกหน้าทุกแถวจะตรงกัน ไม่ขยับตามข้อความ */}
-              <table style={{...t.table, tableLayout:"fixed", minWidth:1120}}>
+              {/* ผู้รับเหมา/ผู้ดูรายงานแก้-ลบไม่ได้ → ไม่ต้องมีคอลัมน์ปุ่มท้ายแถว */}
+              <table style={{...t.table, tableLayout:"fixed", minWidth:(isVendor||isViewer)?1020:1120}}>
                 <colgroup>
                   {jobMode && <col style={{width:44}}/>}
-                  <col style={{width:112}}/><col style={{width:78}}/><col style={{width:130}}/><col style={{width:136}}/>
-                  <col style={{width:164}}/><col/><col style={{width:108}}/><col style={{width:168}}/><col style={{width:100}}/>
+                  <col style={{width:106}}/><col style={{width:92}}/><col style={{width:132}}/><col style={{width:136}}/>
+                  <col style={{width:186}}/><col/><col style={{width:112}}/><col style={{width:172}}/>{!(isVendor||isViewer) && <col style={{width:100}}/>}
                 </colgroup>
                 <thead><tr>
                   {jobMode && <th style={{...t.th, width:40}}></th>}
@@ -2250,7 +2267,7 @@ function App() {
                       title="กดเพื่อสลับลำดับวันที่">
                     วันที่ <span style={t.sortTag}>{dateDesc ? "▼ ใหม่→เก่า" : "▲ เก่า→ใหม่"}</span>
                   </th>
-                  {["กะ","อาการที่แจ้ง","พื้นที่","กล้อง","บริเวณ / รายละเอียด","ผู้รายงาน","การแก้ไข",""].map(h=><th key={h} style={h?t.th:{...t.th, ...t.stickyRh, width:96, padding:"16px 12px"}}>{h}</th>)}
+                  {["กะ","อาการที่แจ้ง","พื้นที่","กล้อง","บริเวณ / รายละเอียด","ผู้รายงาน","การแก้ไข",...((isVendor||isViewer)?[]:[""])].map(h=><th key={h} style={h?t.th:{...t.th, ...t.stickyRh, width:96, padding:"16px 12px"}}>{h}</th>)}
                 </tr></thead>
                 <tbody>
                   {pageRows.map(l=>(
@@ -2262,17 +2279,17 @@ function App() {
                           : null}
                       </td>}
                       <td style={t.td}><div style={{fontWeight:600}}>{l.date.slice(8)} {TH_MS[+l.date.slice(5,7)-1]}</div><div style={{fontSize:11.5, color:t.dim}}>{+l.date.slice(0,4)+543}</div>{l.time && <div style={t.tdTime}><Emo e="🕐"/> {l.time}</div>}</td>
-                      <td style={t.td}>{l.shift}</td>
+                      <td style={{...t.td, whiteSpace:"nowrap"}}>{l.shift}</td>
                       <td style={t.td}><span style={stBadge(l)} title={stTitle(l)}><Emo e={stOf(l.status).emoji}/> {l.status}</span>{fixDone(l) && (l.movedTo ? <div style={{...t.stDone, color:t.dim}}>ย้ายไปงานใหม่</div> : <div style={t.stDone}>ซ่อมเสร็จแล้ว</div>)}</td>
                       <td style={t.td}>{l.zone?<span style={{...t.zoneBadge, background:hex(ZONE_COLOR[l.zone]||"#64748B",dark?.16:.12), color:ZONE_COLOR[l.zone]||"#64748B"}}><Emo e={ZONE_EMOJI[l.zone]||""}/> {l.zone}</span>:"—"}</td>
                       <td style={{...t.td, fontFamily:mono, fontWeight:600}}>{l.cam||"—"}{canSeeIp && l.cam && ips[l.cam] && <div style={t.ipText}>{ips[l.cam]}</div>}</td>
                       <td style={t.td}><div>{l.area}</div>{l.detail && <div style={{color:t.dim, fontSize:12}}>{l.detail}</div>}<FromJob t={t} l={l}/>{l.img && (imgOf(l) ? <img src={imgOf(l)} style={t.tdImg} onClick={()=>setPreview(imgOf(l))}/> : <div style={t.imgLoad}>กำลังโหลดรูป…</div>)}</td>
                       <td style={{...t.td, minWidth:92}}><Name text={l.by}/></td>
                       <td style={t.td} onClick={e=>e.stopPropagation()}>{l.movedTo ? <MovedTag t={t} l={l}/> : needsFix(l.status) ? <div><FixTag ro={isViewer} onClick={()=>openFix(l.id)} style={{...t.fixBtn, color:FIX[normFix(l.fix)], borderColor:FIX[normFix(l.fix)]}} title={fixDone(l) ? "จบงานแล้ว · แก้ได้เฉพาะวันที่/หมายเหตุ" : "เปลี่ยนสถานะ / แก้วันที่เสร็จ"}>{fixDone(l) ? "✓ "+normFix(l.fix) : normFix(l.fix)+(isViewer?"":" ▾")}</FixTag>{!fixDone(l) && <div style={{fontSize:11, color:ageInfo(l).warn?"#EF4444":t.dim, marginTop:4, fontWeight:600}}>{ageInfo(l).text}</div>}{(l.fixDate||l.fixBy||l.fixNote) && <div style={{...t.fixInfo, color: fixDone(l) ? "#16A34A" : t.dim}}>{l.fixDate && <div><Emo e="🗓"/> {fmtTH(l.fixDate)}</div>}{l.fixBy && <div><Emo e="👷"/> <Name text={l.fixBy}/></div>}{l.fixNote && <div style={{color:t.dim}}><Emo e="📝"/> {l.fixNote}</div>}{l.imgFix && (imgFixOf(l) ? <img src={imgFixOf(l)} style={{...t.tdImg, marginTop:6}} onClick={()=>setPreview(imgFixOf(l))} title="รูปหลังแก้ไข"/> : <div style={t.imgLoad}>กำลังโหลดรูป…</div>)}</div>}</div> : <span style={{color:t.dim}}>—</span>}</td>
-                      <td style={{...t.td, ...t.stickyR, padding:"15px 10px"}} onClick={e=>e.stopPropagation()}>{isVendor || isViewer ? <span style={{color:t.dim}}>—</span> : <div style={t.actCol}><button onClick={()=>openEdit(l.id)} className="tap" style={t.editBtn} title="แก้ไขบันทึก"><Emo e="✏"/></button><button onClick={()=>del(l.id)} className={canDelete(l)?"tap":""} style={{...t.delBtn, opacity:canDelete(l)?1:.35}} title={canDelete(l)?"ลบบันทึก":"ลบได้เฉพาะบันทึกของตัวเอง"}><Emo e="🗑"/></button></div>}</td>
+                      {!(isVendor||isViewer) && <td style={{...t.td, ...t.stickyR, padding:"15px 10px"}} onClick={e=>e.stopPropagation()}>{<div style={t.actCol}><button onClick={()=>openEdit(l.id)} className="tap" style={t.editBtn} title="แก้ไขบันทึก"><Emo e="✏"/></button><button onClick={()=>del(l.id)} className={canDelete(l)?"tap":""} style={{...t.delBtn, opacity:canDelete(l)?1:.35}} title={canDelete(l)?"ลบบันทึก":"ลบได้เฉพาะบันทึกของตัวเอง"}><Emo e="🗑"/></button></div>}</td>}
                     </tr>
                   ))}
-                  {view.length===0 && <tr><td colSpan={jobMode?10:9} style={{...t.td, textAlign:"center", padding:50, color:t.dim}}><Emo e="📭"/> ไม่มีรายการ</td></tr>}
+                  {view.length===0 && <tr><td colSpan={(jobMode?10:9)-((isVendor||isViewer)?1:0)} style={{...t.td, textAlign:"center", padding:50, color:t.dim}}><Emo e="📭"/> ไม่มีรายการ</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -2313,10 +2330,10 @@ function App() {
           <div style={t.wrap} className="rb-wrap">
             <div style={t.pageHead}>
               <div><div style={t.h1}><span style={t.h1Icon("#F59E0B")}><PageIcon kind="ma"/></span>บันทึก MA</div><div style={t.h1sub}>{MA.title} · {MA.vendor}</div></div>
-              <button onClick={()=>openMaForm()} className="tap" style={{...t.submit, width:"auto", marginTop:0, padding:"13px 22px", marginRight:52}}><Emo e="➕"/> ลงบันทึกการเข้างาน</button>
+              <button onClick={()=>openMaForm()} className="tap" style={{...t.submit, width:"auto", marginTop:0, padding:"11px 20px", fontSize:14.5, marginRight:52}} className="rb-headBtn"><Emo e="➕"/> ลงบันทึกการเข้างาน</button>
             </div>
             {isVendor && <div style={{...t.note, marginTop:0, marginBottom:16}}><Emo e="📝"/> ทุกครั้งที่เข้ามาแก้ไขหรือตรวจระบบ ให้ลงบันทึกที่นี่ · เลือกงานซ่อมที่ทำแล้วปิดงานได้ในครั้งเดียว · ไอทีจะยืนยันอีกครั้ง</div>}
-            <div style={t.maSum} className="rb-maGrid">
+            <div style={t.maSum} className="rb-maSum">
               <div style={t.maTile}><div style={t.maLabel}><Emo e="👷"/> Onsite ที่ยืนยันแล้ว</div><div style={{...t.maNum, color: okOn>MA.onsiteQuota?"#F59E0B":t.text}}>{okOn}<span style={t.maOf}> / {MA.onsiteQuota} ครั้ง</span></div><div style={t.maFoot}>{okOn>MA.onsiteQuota ? `เกินโควตา ${okOn-MA.onsiteQuota} ครั้ง ≈ ${((okOn-MA.onsiteQuota)*MA.onsiteFee).toLocaleString()} บาท` : `เหลือ ${MA.onsiteQuota-okOn} ครั้งในสัญญา`}</div></div>
               <div style={t.maTile}><div style={t.maLabel}><Emo e="📅"/> ตรวจระบบทุก {MA.checkMonths} เดือน</div><div style={t.maNum}>{roundsDone}<span style={t.maOf}> / {rounds.length} รอบ</span></div>
                 <div style={{display:"flex", gap:6, flexWrap:"wrap", marginTop:6}}>{rounds.map(r=><span key={r.i} title={`${fmtTH(r.from)} – ${fmtTH(r.to)}`} style={t.maRound({done:r.done, past:maDaysTo(r.to)<0})}>{r.done?"✓":r.i}</span>)}</div></div>
@@ -2420,22 +2437,25 @@ function App() {
               <button onClick={()=>drillTo({fix:"wait_repair", now:true})} className="tap"
                       style={{...t.actTile, borderLeftColor:"#F59E0B", opacity:pendingRepair?1:.6}} title="งานที่ต้องตามช่างมาซ่อม">
                 <div style={t.actTop}><span style={{fontSize:16}}><Emo e="🔧"/></span><span style={t.actLabel}>รอซ่อม</span></div>
-                <div style={{...t.actNum, color:pendingRepair?"#F59E0B":t.dim}}>{pendingRepair}</div>
-                <div style={t.actDesc}>ต้องตามช่าง</div>
+                <div><div style={{...t.actNum, color:pendingRepair?"#F59E0B":t.dim}}>{pendingRepair}</div>
+                <div style={t.actDesc}>ต้องตามช่าง</div></div>
+                {tileCams(WAIT_REPAIR, "#F59E0B")}
               </button>
 
               <button onClick={()=>drillTo({fix:"wait_install", now:true})} className="tap"
                       style={{...t.actTile, borderLeftColor:"#0EA5E9", opacity:pendingInstall?1:.6}} title="กล้องที่ถอดไว้ รอติดตั้งกลับ">
                 <div style={t.actTop}><span style={{fontSize:16}}><Emo e="🔌"/></span><span style={t.actLabel}>รอติดตั้งกลับ</span></div>
-                <div style={{...t.actNum, color:pendingInstall?"#0EA5E9":t.dim}}>{pendingInstall}</div>
-                <div style={t.actDesc}>รอหน้างานพร้อม</div>
+                <div><div style={{...t.actNum, color:pendingInstall?"#0EA5E9":t.dim}}>{pendingInstall}</div>
+                <div style={t.actDesc}>รอหน้างานพร้อม</div></div>
+                {tileCams(WAIT_INSTALL, "#0EA5E9")}
               </button>
 
               <button onClick={()=>drillTo({fix:"wait_clean", now:true})} className="tap"
                       style={{...t.actTile, borderLeftColor:"#A0784F", opacity:pendingClean?1:.6}} title="กล้องสกปรก มีหยากไย่ ฝุ่น หรือของบังหน้ากล้อง">
                 <div style={t.actTop}><span style={{fontSize:16}}><Emo e="🧽"/></span><span style={t.actLabel}>รอทำความสะอาด</span></div>
-                <div style={{...t.actNum, color:pendingClean?"#A0784F":t.dim}}>{pendingClean}</div>
-                <div style={t.actDesc}>หยากไย่ ฝุ่น</div>
+                <div><div style={{...t.actNum, color:pendingClean?"#A0784F":t.dim}}>{pendingClean}</div>
+                <div style={t.actDesc}>หยากไย่ ฝุ่น</div></div>
+                {tileCams(WAIT_CLEAN, "#A0784F")}
               </button>
             </div>
 
@@ -3846,7 +3866,7 @@ function mk(dark){
     trendFoot:{fontSize:11, color:dim, marginTop:10},
     rankBadge:{width:22, height:22, borderRadius:7, display:"flex", alignItems:"center", justifyContent:"center", fontSize:11.5, fontWeight:800, flexShrink:0},
     heroGrid:{display:"grid", gridTemplateColumns:"1.7fr 1fr 1fr 1fr", gap:14, marginBottom:18},
-    heroCard:{background:surf, border:`1px solid ${border}`, borderRadius:18, padding:"18px 22px", textAlign:"left", boxShadow:shadow, cursor:"pointer", fontFamily:"inherit", display:"flex", flexDirection:"column", justifyContent:"space-between"},
+    heroCard:{background:surf, border:`1px solid ${border}`, borderRadius:18, padding:"18px 22px", textAlign:"left", boxShadow:shadow, cursor:"pointer", fontFamily:"inherit", display:"flex", flexDirection:"column", justifyContent:"flex-start", gap:10},
     heroLabel:{fontSize:12.5, color:dim, fontWeight:600, letterSpacing:".2px"},
     heroRow:{display:"flex", alignItems:"baseline", gap:9, marginTop:6, flexWrap:"wrap"},
     heroNum:{fontSize:44, fontWeight:800, color:"#22C55E", lineHeight:1, letterSpacing:"-1.5px"},
@@ -3860,7 +3880,7 @@ function mk(dark){
     openPillTop:{fontSize:12, fontWeight:600, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", display:"flex", alignItems:"center", gap:4},
     openPillNum:{fontSize:22, fontWeight:800, lineHeight:1.15},
     openPillUnit:{fontSize:11.5, fontWeight:600, opacity:.8},
-    actTile:{background:surf, border:`1px solid ${border}`, borderLeft:"4px solid", borderRadius:16, padding:"18px 18px", textAlign:"left", boxShadow:shadow, cursor:"pointer", fontFamily:"inherit", display:"flex", flexDirection:"column", justifyContent:"space-between"},
+    actTile:{background:surf, border:`1px solid ${border}`, borderLeft:"4px solid", borderRadius:16, padding:"18px 18px", textAlign:"left", boxShadow:shadow, cursor:"pointer", fontFamily:"inherit", display:"flex", flexDirection:"column", justifyContent:"flex-start", gap:10},
     actTop:{display:"flex", alignItems:"center", gap:7},
     actNum:{fontSize:34, fontWeight:800, lineHeight:1, margin:"10px 0 4px", letterSpacing:"-1px"},
     actLabel:{fontSize:13.5, fontWeight:700, color:text},
