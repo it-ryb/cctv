@@ -1248,6 +1248,7 @@ function App() {
     // ล็อกไว้: รายการที่ปิดงานแล้วจะย้อนสถานะผ่านหน้าต่างนี้ไม่ได้
     const val = fixBox.locked ? DONE : (FIX_STEPS.some(x=>x.key===fixBox.fix) ? fixBox.fix : defaultFix(fixBox.status));
     const done = val===DONE;
+    if (isVendor && done && !fixBox.locked) { const id = fixBox.id; setFixBox(null); setNav("ma"); openMaForm([id]); return; }
     const imgFixVal = (done && fixBox.imgFix)
       ? (isImgData(fixBox.imgFix) ? saveImage(fixImgId(fixBox.id), fixBox.imgFix) : fixBox.imgFix)
       : "";
@@ -1876,7 +1877,7 @@ function App() {
   // ─────────── บันทึก MA ───────────
   const maPending = maVisits.filter(v => v.status === "pending").length;
   const maOpenJobs = (logs||[]).filter(l => needsFix(l.status) && !fixDone(l) && !l.movedTo);
-  const openMaForm = () => setMaForm({ date: todayISO(), type: "onsite", tech: "", jobs: [], closeJobs: true, note: "", img: "" });
+  const openMaForm = (jobs) => setMaForm({ date: todayISO(), type: "onsite", tech: "", jobs: Array.isArray(jobs) ? jobs : [], closeJobs: true, note: "", img: "" });
   const pickMaImg = (e) => { const f = e.target.files?.[0]; if (!f) return; compressImg(f, (data)=> setMaForm(m => m ? {...m, img:data} : m)); e.target.value = ""; };
   const saveMa = () => {
     if (!maForm) return;
@@ -2312,7 +2313,7 @@ function App() {
           <div style={t.wrap} className="rb-wrap">
             <div style={t.pageHead}>
               <div><div style={t.h1}><span style={t.h1Icon("#F59E0B")}><PageIcon kind="ma"/></span>บันทึก MA</div><div style={t.h1sub}>{MA.title} · {MA.vendor}</div></div>
-              <button onClick={openMaForm} className="tap" style={{...t.submit, width:"auto", marginTop:0, padding:"13px 22px", marginRight:52}}><Emo e="➕"/> ลงบันทึกการเข้างาน</button>
+              <button onClick={()=>openMaForm()} className="tap" style={{...t.submit, width:"auto", marginTop:0, padding:"13px 22px", marginRight:52}}><Emo e="➕"/> ลงบันทึกการเข้างาน</button>
             </div>
             {isVendor && <div style={{...t.note, marginTop:0, marginBottom:16}}><Emo e="📝"/> ทุกครั้งที่เข้ามาแก้ไขหรือตรวจระบบ ให้ลงบันทึกที่นี่ · เลือกงานซ่อมที่ทำแล้วปิดงานได้ในครั้งเดียว · ไอทีจะยืนยันอีกครั้ง</div>}
             <div style={t.maSum} className="rb-maGrid">
@@ -2884,7 +2885,10 @@ function App() {
                 const on = fixBox.fix===st.key;
                 const blocked = fixBox.locked && st.key!==DONE;
                 return <button key={st.key} disabled={blocked}
-                  onClick={()=>{ if(blocked){ setToast("ต้องย้อนสถานะผ่านปุ่ม ✏️ แก้ไข"); setTimeout(()=>setToast(""),2800); return; } setFixBox({...fixBox, fix:st.key}); }}
+                  onClick={()=>{ if(blocked){ setToast("ต้องย้อนสถานะผ่านปุ่ม ✏️ แก้ไข"); setTimeout(()=>setToast(""),2800); return; }
+                    // ผู้รับเหมาปิดงานได้ทางเดียว: ผ่านบันทึก MA (ทุกงานที่ปิดจะมีบันทึกการเข้างานเสมอ)
+                    if (isVendor && st.key===DONE && !fixBox.locked) { const id = fixBox.id; setFixBox(null); setNav("ma"); openMaForm([id]); return; }
+                    setFixBox({...fixBox, fix:st.key}); }}
                   className={blocked?"":"tap"}
                   style={on ? {...t.stepCard, borderColor:FIX[st.key], background:hex(FIX[st.key],dark?.16:.1)} : {...t.stepCard, opacity:blocked?.4:1, cursor:blocked?"not-allowed":"pointer"}}>
                   <div style={{display:"flex", alignItems:"center", justifyContent:"space-between"}}>
@@ -2892,11 +2896,12 @@ function App() {
                     {!fixBox.locked && !on && st.key===nextStep && <span style={t.nextTag}>ขั้นถัดไป</span>}
                   </div>
                   <div style={{...t.stepName, color:on?FIX[st.key]:t.text}}>{st.key}</div>
-                  <div style={t.stepDesc}>{st.desc}</div>
+                  <div style={t.stepDesc}>{isVendor && st.key===DONE && !fixBox.locked ? "ปิดงานผ่านบันทึก MA →" : st.desc}</div>
                 </button>;
               })}
             </div>
             {fixBox.locked && <div style={{...t.pwHint, marginTop:10, marginBottom:0}}>ย้อนสถานะได้ที่ปุ่ม ✏️</div>}
+            {isVendor && !fixBox.locked && <div style={{...t.note, marginTop:12}}><Emo e="📄"/> ซ่อมเสร็จแล้ว กด <b>เสร็จแล้ว</b> เพื่อไปลงบันทึก MA · ระบบจะปิดงานนี้ให้ตอนบันทึก</div>}
             {fixBox.fix===DONE ? (<>
 
             <div style={{display:"flex", gap:16, flexWrap:"wrap", alignItems:"flex-start"}}>
