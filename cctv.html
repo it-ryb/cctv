@@ -2423,11 +2423,11 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
             <div style={t.tableWrap} className="rb-tableWrap">
               {/* ความกว้างคอลัมน์คงที่ ทุกหน้าทุกแถวจะตรงกัน ไม่ขยับตามข้อความ */}
               {/* ผู้รับเหมา/ผู้ดูรายงานแก้-ลบไม่ได้ → ไม่ต้องมีคอลัมน์ปุ่มท้ายแถว */}
-              <table style={{...t.table, tableLayout:"fixed", minWidth:(isVendor||isViewer)?1020:1120}}>
+              <table style={{...t.table, tableLayout:"fixed", minWidth:(isVendor||isViewer)?1080:1180}}>
                 <colgroup>
                   {jobMode && <col style={{width:44}}/>}
-                  <col style={{width:118}}/><col style={{width:80}}/><col style={{width:132}}/><col style={{width:116}}/>
-                  <col style={{width:186}}/><col/><col style={{width:112}}/><col style={{width:172}}/>{!(isVendor||isViewer) && <col style={{width:100}}/>}
+                  <col style={{width:112}}/><col style={{width:80}}/><col style={{width:132}}/><col style={{width:172}}/>
+                  <col style={{width:176}}/><col/><col style={{width:112}}/><col style={{width:190}}/>{!(isVendor||isViewer) && <col style={{width:100}}/>}
                 </colgroup>
                 <thead><tr>
                   {jobMode && <th style={{...t.th, width:40}}></th>}
@@ -2449,7 +2449,7 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
                       <td style={t.td}><div style={{fontWeight:600}}>{l.date.slice(8)} {TH_MS[+l.date.slice(5,7)-1]}</div><div style={{fontSize:11.5, color:t.dim}}>{+l.date.slice(0,4)+543}</div>{l.time && <div style={t.tdTime}><Emo e="🕐"/> {l.time}</div>}</td>
                       <td style={{...t.td, whiteSpace:"nowrap"}}>{l.shift}</td>
                       <td style={t.td}><span style={stBadge(l)} title={stTitle(l)}><Emo e={stOf(l.status).emoji}/> {l.status}</span>{fixDone(l) && (l.movedTo ? <div style={{...t.stDone, color:t.dim}}>ย้ายไปงานใหม่</div> : <div style={t.stDone}>ซ่อมเสร็จแล้ว</div>)}</td>
-                      <td style={t.td}>{l.zone?<span style={{...t.zoneBadge, background:hex(ZONE_COLOR[l.zone]||"#64748B",dark?.16:.12), color:ZONE_COLOR[l.zone]||"#64748B"}}><Emo e={ZONE_EMOJI[l.zone]||""}/> {l.zone}</span>:"—"}</td>
+                      <td style={t.td}>{l.zone?<span title={l.zone} style={{...t.zoneBadge, display:"inline-block", maxWidth:"100%", fontSize:12, padding:"4px 8px", overflow:"hidden", textOverflow:"ellipsis", verticalAlign:"top", background:hex(ZONE_COLOR[l.zone]||"#64748B",dark?.16:.12), color:ZONE_COLOR[l.zone]||"#64748B"}}><Emo e={ZONE_EMOJI[l.zone]||""}/> {l.zone}</span>:"—"}</td>
                       <td style={{...t.td, fontFamily:mono, fontWeight:600}}>{l.cam ? <span className="tap" onClick={ev=>{ev.stopPropagation(); setCamView(l.cam);}} style={{cursor:"pointer", borderBottom:`1px dashed ${t.dim}66`}} title="ดูประวัติกล้องตัวนี้">{l.cam}</span> : "—"}{canSeeIp && l.cam && ips[l.cam] && <div style={t.ipText}>{ips[l.cam]}</div>}</td>
                       <td style={t.td}><div>{l.area}</div>{l.detail && <div style={{color:t.dim, fontSize:12}}>{l.detail}</div>}<FromJob t={t} l={l}/>{l.img && (imgOf(l) ? <img src={imgOf(l)} style={t.tdImg} onClick={()=>setPreview(imgOf(l))}/> : <div style={t.imgLoad}>กำลังโหลดรูป…</div>)}</td>
                       <td style={{...t.td, minWidth:92}}><Name text={l.by}/></td>
