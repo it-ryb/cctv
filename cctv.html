@@ -62,6 +62,8 @@
     .rb-dutyCols{grid-template-columns:minmax(0,1fr) !important;}
     .rb-dutyFlow{grid-template-columns:minmax(0,1fr) !important;}
     .rb-maSum{grid-template-columns:minmax(0,1fr) !important; gap:10px !important;}
+    .rb-camStats{grid-template-columns:repeat(2, minmax(0,1fr)) !important;}
+    .rb-recActs{width:100%;}
     .rb-actCams{display:none !important;}
     .rb-actNum{font-size:34px !important; margin:10px 0 4px !important;}
     .rb-actMark, .rb-actArrow, .rb-actUnit{display:none !important;}
@@ -350,6 +352,10 @@ const KEY = "cctv_desk_v2";
 const DEFAULT_REPORTERS = ["พิมศรี จันที", "ตรัยคุณ ขันติวงษ์"];
 const RKEY = "cctv_reporters_v3";
 const MAKEY = "cctv_ma_v1"; // บันทึกการเข้างานของผู้รับเหมา (MA)
+const AKEY = "cctv_audit_v1";    // ประวัติการแก้ไข (ใครทำอะไร เมื่อไหร่)
+const HKEY = "cctv_handover_v1"; // บันทึกส่งกะ
+const BKKEY = "cctv_last_backup"; // วันที่ดาวน์โหลดไฟล์สำรองล่าสุด (ไว้เตือนทุก 7 วัน)
+const AUDIT_MAX = 1500;
 
 const AUTH_KEY = "cctv_auth_v1";
 const PKEY = "cctv_pw_v1";
@@ -474,6 +480,13 @@ function App() {
   const [logs, setLogs] = useState(null);
   const [reporters, setReporters] = useState(DEFAULT_REPORTERS);
   const [maVisits, setMaVisits] = useState([]);   // บันทึก MA ของผู้รับเหมา
+  const [audit, setAudit] = useState([]);         // ประวัติการแก้ไข
+  const [handovers, setHandovers] = useState([]); // บันทึกส่งกะ
+  const [auditBox, setAuditBox] = useState(null); // หน้าต่างประวัติการแก้ไข {q}
+  const [camView, setCamView] = useState("");     // หน้ารายตัวกล้อง
+  const [hoBox, setHoBox] = useState(null);       // หน้าต่างส่งกะ
+  const [reportBox, setReportBox] = useState(null); // หน้าต่างเลือกเดือนรายงาน MA
+  const [lastBackup, setLastBackup] = useState(() => { try { return localStorage.getItem(BKKEY) || ""; } catch(e){ return ""; } });
   const [maForm, setMaForm] = useState(null);      // ฟอร์มลงบันทึก MA (null = ปิด)
   const [newRep, setNewRep] = useState("");
   const [editIdx, setEditIdx] = useState(-1);
@@ -747,6 +760,8 @@ function App() {
     try { const v = localStorage.getItem(KEY); if (v) { setLogs(JSON.parse(v)); } else { setLogs(SEED); } } catch(e){ setLogs(SEED); }
     try { const r = localStorage.getItem(RKEY); if (r) { const a=JSON.parse(r); if(Array.isArray(a)&&a.length) setReporters(a); } } catch(e){}
     try { const m = localStorage.getItem(MAKEY); if (m) { const a=JSON.parse(m); if(Array.isArray(a)) setMaVisits(a); } } catch(e){}
+    try { const m = localStorage.getItem(AKEY); if (m) { const a=JSON.parse(m); if(Array.isArray(a)) setAudit(a); } } catch(e){}
+    try { const m = localStorage.getItem(HKEY); if (m) { const a=JSON.parse(m); if(Array.isArray(a)) setHandovers(a); } } catch(e){}
     try {
       const c = localStorage.getItem(CKEY);
       if (c) {
@@ -775,6 +790,8 @@ function App() {
   }, [logs]);
   useEffect(() => { lsSet(RKEY, JSON.stringify(reporters)); }, [reporters]);
   useEffect(() => { lsSet(MAKEY, JSON.stringify(maVisits)); }, [maVisits]);
+  useEffect(() => { lsSet(AKEY, JSON.stringify(audit)); }, [audit]);
+  useEffect(() => { lsSet(HKEY, JSON.stringify(handovers)); }, [handovers]);
   useEffect(() => { lsSet(UKEY, JSON.stringify(accounts)); }, [accounts]);
   useEffect(() => { lsSet(IPKEY, JSON.stringify(ips)); }, [ips]);
   useEffect(() => { lsSet(CKEY, JSON.stringify(tree)); }, [tree]);
@@ -829,7 +846,7 @@ function App() {
   const cloudSeen = React.useRef({}); // key -> true เมื่อได้รับ snapshot แรกจาก cloud แล้ว
   const allowClear = React.useRef({}); // key -> true เฉพาะตอนผู้ใช้ตั้งใจลบ
   const latest = React.useRef({}); // ค่าล่าสุดของแต่ละ state ให้ listener เทียบได้
-  latest.current = { logs, accounts, ips, tree, reporters, ma_visits: maVisits }; // ต้องอยู่หลังประกาศ ref
+  latest.current = { logs, accounts, ips, tree, reporters, ma_visits: maVisits, audit, handovers }; // ต้องอยู่หลังประกาศ ref
   const syncKey = auth ? (auth.uid || (isCloud() ? "" : "local")) : "";
   useEffect(() => {
     let unsubs = [];
@@ -841,6 +858,7 @@ function App() {
       const setters = {
         logs: setLogs, accounts: setAccounts, ips: setIps,
         tree: setTree, reporters: setReporters, ma_visits: setMaVisits,
+        audit: setAudit, handovers: setHandovers,
       };
       Object.keys(setters).forEach(k=>{
         const u = window.__fb.listen(k, (data, ts, exists)=>{
@@ -880,6 +898,8 @@ function App() {
   useEffect(()=>{ pushCloud("tree", tree); }, [tree]);
   useEffect(()=>{ pushCloud("reporters", reporters); }, [reporters]);
   useEffect(()=>{ pushCloud("ma_visits", maVisits); }, [maVisits]);
+  useEffect(()=>{ pushCloud("audit", audit); }, [audit]);
+  useEffect(()=>{ pushCloud("handovers", handovers); }, [handovers]);
   // กันพนักงานเข้าหน้า admin (วางกับ hooks อื่นก่อน early return)
   useEffect(() => { if (auth && auth.role!=="admin" && (nav==="cams"||nav==="staff")) setNav("record"); }, [auth, nav]);
   useEffect(() => { if (auth && auth.role==="vendor" && !["history","ma"].includes(nav)) setNav("history"); }, [auth, nav]);
@@ -944,6 +964,19 @@ function App() {
     return true;
   };
   const myName = (auth && accounts[auth.user] && (accounts[auth.user].reporter || accounts[auth.user].name)) || (auth && auth.name) || "";
+  // ── ประวัติการแก้ไข: เก็บทุกการเพิ่ม/แก้/ลบ/ปิดงาน พร้อมผู้ทำและเวลา (เก็บล่าสุด AUDIT_MAX รายการ) ──
+  const AUDIT_ACT = { add:["เพิ่ม","#16A34A"], edit:["แก้ไข","#0EA5E9"], del:["ลบ","#EF4444"], fix:["สถานะงาน","#F59E0B"], move:["เปลี่ยนอาการ","#8B5CF6"],
+                      ma_add:["ลงบันทึก MA","#F59E0B"], ma_ok:["ยืนยัน MA","#16A34A"], ma_rej:["ตีกลับ MA","#EF4444"], ma_del:["ลบ MA","#EF4444"],
+                      handover:["ส่งกะ","#14B8A6"], report:["รายงาน","#0B6FC4"], backup:["สำรอง/กู้คืน","#64748B"], clear:["ล้างข้อมูล","#EF4444"] };
+  const logAudit = (action, target, detail) => {
+    if (!auth) return;
+    const e = { id: Date.now() + Math.random().toString(36).slice(2,6), at: todayISO() + " " + nowHM(),
+                by: myName || auth.user, user: auth.user, role: auth.role, action, target: target||"", detail: detail||"" };
+    setAudit(a => [e, ...(a||[])].slice(0, AUDIT_MAX));
+  };
+  const LOG_FIELDS = [["date","วันที่"],["time","เวลา"],["shift","กะ"],["status","อาการ"],["zone","พื้นที่"],["cam","กล้อง"],["area","บริเวณ"],["detail","รายละเอียด"],["by","ผู้รายงาน"],["fix","สถานะงาน"],["fixDate","วันที่แก้"],["fixBy","ผู้แก้"],["fixNote","หมายเหตุ"]];
+  const diffLog = (a, b) => LOG_FIELDS.filter(([k]) => String(a?.[k]??"") !== String(b?.[k]??"")).map(([k,n]) => `${n}: ${a?.[k]||"—"} → ${b?.[k]||"—"}`).join(" · ");
+  const logName = (l) => l ? `${l.cam || l.status}${l.date ? ` (${fmtTH(l.date)})` : ""}` : "";
   // พนักงานลบได้เฉพาะบันทึกของตัวเอง กันเผลอลบงานกะอื่น ผู้ดูแลลบได้ทุกอัน
   const canDelete = (l) => !isViewer && (isAdmin || (!isVendor && !!l.by && l.by === myName));
   // ป้าย "อาการที่แจ้ง" คือสิ่งที่พบตอนแจ้ง ไม่ใช่สถานะปัจจุบันของกล้อง
@@ -1226,6 +1259,7 @@ function App() {
     const imgVal = (status==="ปกติ" || !img) ? "" : saveImage(id, img); // เก็บรูปแยก บันทึกเก็บแค่ตัวอ้างอิง
     const e = { id, date:dateVal, time:timeVal, shift, status, zone:status==="ปกติ"?"":zone, cam:status==="ปกติ"?"":cam, area:status==="ปกติ"?"":area, detail:status==="ปกติ"?"":detail, by:by||"—", fix:needsFix(status)?defaultFix(status):"-", img:imgVal };
     setLogs([e, ...logs]);
+    logAudit("add", logName(e), status==="ปกติ" ? `เหตุการณ์ปกติ · กะ${shift}` : `${status}${detail ? " · "+detail.trim() : ""}`);
     setToast(status==="ปกติ" ? "✅ บันทึกเหตุการณ์ปกติ" : `${stOf(status).emoji} บันทึก ${cam||"เหตุการณ์"} แล้ว`);
     setCam(""); setArea(""); setDetail(""); setCamQuery(""); setSubGrp(""); setImg(""); setTimeVal(nowHM()); timeAuto.current = true;
     setTimeout(()=>setToast(""), 2600);
@@ -1246,6 +1280,7 @@ function App() {
                   detail:(detail||"").trim(), by:reporter, fix:defaultFix(ns), img:imgVal,
                   fromJob:{ id:job.id, status:job.status, date:job.date } };
       setLogs([e, ...logs.map(l => l.id===job.id ? {...l, fix:DONE, fixDate:dateVal, movedTo:{ id, status:ns }} : l)]);
+      logAudit("move", job.cam, `${job.status} → ${ns} · ปิดงานเดิม (แจ้ง ${fmtTH(job.date)}) เปิดงานใหม่ ${fmtTH(dateVal)}`);
       setToast(`${stOf(ns).emoji} ${job.cam}: ปิดงาน${job.status} · เปิดงาน${ns}แล้ว`); setTimeout(()=>setToast(""),3200);
       setCam(""); setArea(""); setDetail(""); setCamQuery(""); setSubGrp(""); setImg(""); setTimeVal(nowHM()); timeAuto.current = true; timeAuto.current = true;
     }, "ยืนยัน");
@@ -1283,6 +1318,8 @@ function App() {
       fixNote: fixBox.fixNote.trim(), // เก็บไว้ทุกสถานะ ใช้เป็นหมายเหตุรับงาน
       imgFix: imgFixVal,
     } : l));
+    { const old = logs.find(l=>l.id===fixBox.id);
+      if (old) logAudit("fix", logName(old), `${normFix(old.fix)} → ${val}${done && fixBox.fixBy.trim() ? " · โดย "+fixBox.fixBy.trim() : ""}${fixBox.fixNote.trim() ? " · "+fixBox.fixNote.trim() : ""}`); }
     const isRemove = fixBox.status==="ถอดกล้อง", isClean = fixBox.status==="กล้องสกปรก";
     setFixBox(null);
     setToast(done ? (isRemove ? "✅ บันทึกการติดตั้งกลับแล้ว" : isClean ? "✅ บันทึกการทำความสะอาดแล้ว" : "✅ บันทึกการซ่อมแล้ว") : `อัปเดตสถานะเป็น "${val}"`);
@@ -1299,6 +1336,7 @@ function App() {
     askConfirm(`ลบบันทึก "${label}" ?\nการลบนี้ย้อนกลับไม่ได้`, ()=>{
       if (logs.length<=1) allowClear.current.logs = true; // ลบรายการสุดท้าย = ตั้งใจให้ว่าง
       setLogs(logs.filter(x=>x.id!==id));
+      if (l) logAudit("del", logName(l), `${l.status}${l.detail ? " · "+l.detail : ""} · ผู้รายงาน ${l.by||"—"}`);
     });
   };
   // ── แก้ไขบันทึก (หน้าประวัติ) ──
@@ -1343,7 +1381,8 @@ function App() {
     };
     upd.editBy = myName || "—";                 // ไว้ตรวจย้อนหลังว่าใครแก้
     upd.editAt = todayISO() + " " + nowHM();
-    setLogs(logs.map(l => l.id===e.id ? upd : l));
+    { const old = logs.find(l=>l.id===e.id); const d = diffLog(old, upd); if (d) logAudit("edit", logName(old), d); }
+    setLogs(logs.map(l => l.id===e.id ? {...l, ...upd} : l)); // เก็บลิงก์งาน (movedTo/fromJob) ไว้ ไม่ให้หายตอนแก้
     setEditBox(null);
     setToast("✏️ แก้ไขบันทึกแล้ว"); setTimeout(()=>setToast(""),2400);
   };
@@ -1685,7 +1724,7 @@ function App() {
       } else full.push(l);
     }
     const payload = { app:"cctv-rayongboard", type:"backup", savedAt:new Date().toISOString(),
-      logs: full, tree, ips, reporters,
+      logs: full, tree, ips, reporters, ma_visits: maVisits, handovers, audit,
       // ไม่ใส่รหัสผ่านลงไฟล์สำรอง ไฟล์นี้ถูกส่งต่อ/เก็บไว้หลายที่
       accounts: Object.fromEntries(Object.entries(accounts).map(([k,a])=>{ const {pass, ...rest}=a; return [k, rest]; })) };
     const blob = new Blob([JSON.stringify(payload,null,2)], {type:"application/json"});
@@ -1693,7 +1732,9 @@ function App() {
     a.href = URL.createObjectURL(blob);
     a.download = "cctv_backup_" + todayISO() + ".json";
     a.click(); URL.revokeObjectURL(a.href);
-    setToast("💾 ดาวน์โหลดไฟล์สำรองแล้ว"); setTimeout(()=>setToast(""),2600);
+    const nowIso = todayISO(); try { localStorage.setItem(BKKEY, nowIso); } catch(e){} setLastBackup(nowIso);
+    logAudit("backup", "ดาวน์โหลดไฟล์สำรอง", `${full.length} รายการ`);
+    setToast("💾 ดาวน์โหลดไฟล์สำรองแล้ว · อย่าอัปไฟล์นี้ขึ้น GitHub"); setTimeout(()=>setToast(""),2600);
   };
   const importBackup = (e) => {
     const f = e.target.files && e.target.files[0]; if(!f) return;
@@ -1709,6 +1750,9 @@ function App() {
         if(o.tree && typeof o.tree==="object" && Object.keys(o.tree).length) setTree(o.tree);
         if(o.ips && typeof o.ips==="object" && Object.keys(o.ips).length) setIps({...ips, ...o.ips});
         if(Array.isArray(o.reporters) && o.reporters.length) setReporters([...new Set([...reporters, ...o.reporters])]);
+        if (Array.isArray(o.ma_visits) && o.ma_visits.length) { const sm = new Set(maVisits.map(v=>v.id)); setMaVisits([...maVisits, ...o.ma_visits.filter(v=>v && !sm.has(v.id))]); }
+        if (Array.isArray(o.handovers) && o.handovers.length) { const sh = new Set(handovers.map(v=>v.id)); setHandovers([...handovers, ...o.handovers.filter(v=>v && !sh.has(v.id))]); }
+        logAudit("backup", "กู้คืนจากไฟล์", `เพิ่มประวัติ ${add.length} รายการ`);
         setToast(`✅ กู้คืนแล้ว เพิ่มใหม่ ${add.length} รายการ`); setTimeout(()=>setToast(""),3200);
       }, "ยืนยันกู้คืน");
     };
@@ -1718,6 +1762,7 @@ function App() {
   const clearAllLogs = () => {
     askConfirm(`ล้างประวัติการบันทึกทั้งหมด ${(logs||[]).length} รายการ?\nแดชบอร์ดและประวัติจะว่างเปล่า และย้อนกลับไม่ได้\nแนะนำให้ดาวน์โหลดไฟล์สำรองเก็บไว้ก่อน`, ()=>{
       allowClear.current.logs = true; // ผู้ใช้สั่งลบเอง อนุญาตให้ค่าว่างซิงก์ขึ้น cloud
+      logAudit("clear", "ประวัติทั้งหมด", `ล้าง ${(logs||[]).length} รายการ`);
       setLogs([]); setToast("ล้างข้อมูลแล้ว เริ่มบันทึกใหม่ได้เลย"); setTimeout(()=>setToast(""),2600);
     }, "ยืนยันล้าง", { typeWord:"ลบทั้งหมด", backup:true, title:"ล้างประวัติทั้งหมด" });
   };
@@ -1916,6 +1961,7 @@ function App() {
       // ผู้ดูแลลงเอง = ยืนยันในตัว · ผู้รับเหมาลง = รอไอทียืนยันก่อนถึงจะนับโควตา
       status: isAdmin ? "ok" : "pending", okBy: isAdmin ? myName : "", okAt: isAdmin ? todayISO() : "" };
     setMaVisits([rec, ...maVisits]);
+    logAudit("ma_add", `MA ${fmtTH(rec.date)}`, `${MA_TYPES[rec.type].short}${rec.tech ? " · ช่าง "+rec.tech : ""}${rec.jobs.length ? " · งาน "+rec.jobs.map(j=>j.cam).join(", ") : ""}${rec.closed ? " (ปิดงาน)" : ""}`);
     if (rec.closed) {
       const fixer = (auth && accounts[auth.user] && accounts[auth.user].reporter) || (isVendor ? "ช่างผู้รับเหมา (DD)" : myName);
       const note = `[MA ${MA_TYPES[rec.type].short}]${rec.note ? " " + rec.note : ""}`;
@@ -1925,13 +1971,118 @@ function App() {
     setToast(isAdmin ? "✅ บันทึก MA แล้ว" : "✅ ส่งบันทึกแล้ว รอไอทียืนยัน"); setTimeout(()=>setToast(""),2800);
   };
   const setMaStatus = (id, status) => {
+    { const v = maVisits.find(x=>x.id===id); if (v) logAudit(status==="ok"?"ma_ok":status==="rejected"?"ma_rej":"edit", `MA ${fmtTH(v.date)}`, `${MA_TYPES[v.type]?.short||v.type} · ${v.by||""} · ${status==="ok"?"ยืนยัน":status==="rejected"?"ไม่นับ":"กลับเป็นรอยืนยัน"}`); }
     setMaVisits(maVisits.map(v => v.id===id ? {...v, status, okBy: status==="pending" ? "" : myName, okAt: status==="pending" ? "" : todayISO()} : v));
     setToast(status==="ok" ? "✅ ยืนยันแล้ว นับเข้าโควตา" : status==="rejected" ? "🚫 ไม่นับรายการนี้แล้ว" : "↩ กลับเป็นรอยืนยัน"); setTimeout(()=>setToast(""),2400);
   };
-  const setMaType = (id, type) => setMaVisits(maVisits.map(v => v.id===id ? {...v, type} : v));
+  const setMaType = (id, type) => { const v = maVisits.find(x=>x.id===id); if (v && v.type!==type) logAudit("edit", `MA ${fmtTH(v.date)}`, `ประเภท: ${MA_TYPES[v.type]?.short||v.type} → ${MA_TYPES[type]?.short||type}`); setMaVisits(maVisits.map(v => v.id===id ? {...v, type} : v)); };
   const delMa = (v) => askConfirm(`ลบบันทึก MA วันที่ ${fmtTH(v.date)} (${MA_TYPES[v.type]?.short||v.type})?\nงานซ่อมที่ปิดไปแล้วจะไม่ถูกเปิดกลับ`, () => {
-    setMaVisits(maVisits.filter(x => x.id !== v.id)); setToast("🗑 ลบบันทึก MA แล้ว"); setTimeout(()=>setToast(""),2200);
+    setMaVisits(maVisits.filter(x => x.id !== v.id)); logAudit("ma_del", `MA ${fmtTH(v.date)}`, `${MA_TYPES[v.type]?.short||v.type} · ลงโดย ${v.by||"—"}`); setToast("🗑 ลบบันทึก MA แล้ว"); setTimeout(()=>setToast(""),2200);
   }, "ลบ");
+  // ── ส่งกะ ──
+  const ROLE_TH = { admin:"ผู้ดูแล", staff:"พนักงาน", vendor:"ผู้รับเหมา", viewer:"ผู้ดู" };
+  const HO_CHECKS = ["เปิดดูภาพครบทุกกล้องแล้ว", "กล้องที่มีปัญหาบันทึกลงระบบครบแล้ว", "แจ้งงานค้าง/เรื่องที่ต้องดูต่อให้กะถัดไปแล้ว"];
+  const shiftNow = () => { const sh = curShift(); return { ...sh, date: sh.key.slice(0,10) }; };
+  const myHandover = () => { const sh = shiftNow(); return (handovers||[]).find(h => h.key===sh.key && h.user===(auth&&auth.user)); };
+  const openHandover = () => {
+    if (blockViewer()) return;
+    const sh = shiftNow();
+    const inShift = (logs||[]).filter(l => l.date===sh.date && l.shift===sh.name);
+    setHoBox({ key: sh.key, date: sh.date, name: sh.name,
+      mine: inShift.filter(l => l.by===myName).length,
+      newOpen: inShift.filter(l => needsFix(l.status) && !fixDone(l)).length,
+      open: (logs||[]).filter(l => needsFix(l.status) && !fixDone(l)).length,
+      checks: HO_CHECKS.map(()=>false), note: "" });
+  };
+  const saveHandover = () => {
+    if (!hoBox) return;
+    if (!hoBox.checks.every(Boolean)) { setToast("⚠️ ติ๊กเช็กให้ครบทุกข้อก่อนส่งกะ"); setTimeout(()=>setToast(""),2600); return; }
+    const rec = { id: Date.now(), key: hoBox.key, date: hoBox.date, shift: hoBox.name, by: myName, user: auth && auth.user,
+                  at: todayISO() + " " + nowHM(), note: hoBox.note.trim(), mine: hoBox.mine, open: hoBox.open, newOpen: hoBox.newOpen };
+    setHandovers(h => [rec, ...(h||[]).filter(x => !(x.key===rec.key && x.user===rec.user))].slice(0, 400));
+    logAudit("handover", `กะ${rec.shift} ${fmtTH(rec.date)}`, `บันทึก ${rec.mine} · งานค้าง ${rec.open}${rec.note ? " · "+rec.note : ""}`);
+    setHoBox(null); setToast("🤝 ส่งกะแล้ว ขอบคุณที่ดูแลนะ"); setTimeout(()=>setToast(""),2600);
+  };
+
+  // ── รายงาน MA รายเดือน (เปิดหน้าพิมพ์ → บันทึกเป็น PDF) ──
+  const maReportMonths = () => {
+    const set = new Set([todayISO().slice(0,7)]);
+    (maVisits||[]).forEach(v => v.date && set.add(v.date.slice(0,7)));
+    for (let d = new Date(MA.start+"T00:00:00"); isoLocal(d) <= todayISO() && isoLocal(d) <= MA.end; d.setMonth(d.getMonth()+1)) set.add(isoLocal(d).slice(0,7));
+    return [...set].sort().reverse();
+  };
+  const printMaReport = (month) => {
+    const esc = (v) => String(v ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+    const [y, m] = month.split("-").map(Number);
+    const mFrom = month + "-01", mTo = isoLocal(new Date(y, m, 0));
+    const asOf = mTo < todayISO() ? mTo : todayISO();
+    const dd = (a, b) => Math.max(0, Math.round((new Date(b+"T00:00:00") - new Date(a+"T00:00:00"))/86400000));
+    const vs = (maVisits||[]).filter(v => v.date >= mFrom && v.date <= mTo).sort((a,b)=> a.date.localeCompare(b.date));
+    const ok = vs.filter(v => v.status==="ok");
+    const inMa = (maVisits||[]).filter(v => v.status==="ok" && v.type==="onsite" && v.date >= MA.start && v.date <= mTo);
+    const closed = (logs||[]).filter(l => needsFix(l.status) && fixDone(l) && !l.movedTo && l.fixDate >= mFrom && l.fixDate <= mTo && !MA.exclude.includes(l.zone));
+    const openAt = (logs||[]).filter(l => needsFix(l.status) && l.date <= asOf && !MA.exclude.includes(l.zone) && l.status!=="ถอดกล้อง"
+                     && !(fixDone(l) && (l.fixDate||"") <= asOf));
+    const over = openAt.filter(l => dd(l.date, asOf) > MA.fixDays).sort((a,b)=> a.date.localeCompare(b.date));
+    const ST = { ok:"ยืนยันแล้ว", pending:"รอยืนยัน", rejected:"ไม่นับ" };
+    const monthTH = `${TH_M[m-1]} ${y+543}`;
+    const html = `<!doctype html><html lang="th"><head><meta charset="utf-8"><title>รายงาน MA ${esc(monthTH)}</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+ @page{size:A4;margin:14mm 14mm 16mm}
+ *{box-sizing:border-box} body{font-family:'IBM Plex Sans Thai',Sarabun,sans-serif;color:#1f2937;font-size:11.5pt;margin:0}
+ h1{font-size:18pt;margin:0} .sub{color:#6b7280;font-size:11pt;margin-top:2px}
+ .head{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #0B6FC4;padding-bottom:8px;margin-bottom:12px}
+ .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0 14px}
+ .kpi{border:1px solid #e5e7eb;border-radius:8px;padding:8px 10px} .kpi b{font-size:18pt;display:block;line-height:1.1} .kpi span{font-size:10pt;color:#6b7280}
+ h2{font-size:13pt;margin:16px 0 6px;color:#0B6FC4}
+ table{width:100%;border-collapse:collapse;font-size:10.5pt} th,td{border:1px solid #d1d5db;padding:5px 7px;text-align:left;vertical-align:top}
+ th{background:#eff6ff;font-weight:600} .empty{color:#6b7280;font-style:italic}
+ .red{color:#dc2626;font-weight:600} .sign{display:grid;grid-template-columns:1fr 1fr;gap:16px 40px;margin-top:30px;page-break-inside:avoid;break-inside:avoid}
+ .sign div{text-align:center;font-size:11pt} .line{border-bottom:1px dotted #6b7280;height:34px;margin-bottom:6px}
+ .foot{grid-column:1 / -1;text-align:left !important;margin-top:6px;font-size:9.5pt;color:#9ca3af}
+</style></head><body>
+<div class="head"><div><h1>รายงานการบำรุงรักษาระบบกล้อง CCTV ประจำเดือน ${esc(monthTH)}</h1>
+<div class="sub">${esc(MA.title)} · ${esc(MA.vendor)} · สัญญา ${fmtTH(MA.start)} – ${fmtTH(MA.end)} · ไม่รวม ${esc(MA.exclude.join(", "))} (อยู่ในประกัน)</div></div>
+<div class="sub" style="text-align:right">RAYONGBOARD<br>ข้อมูล ณ ${fmtTH(asOf)}</div></div>
+<div class="kpis">
+ <div class="kpi"><b>${ok.length}</b><span>เข้างานที่ยืนยันแล้ว (เดือนนี้)</span></div>
+ <div class="kpi"><b>${inMa.length} / ${MA.onsiteQuota}</b><span>Onsite สะสมในสัญญา${inMa.length>MA.onsiteQuota?` · เกิน ${inMa.length-MA.onsiteQuota} ครั้ง ≈ ${((inMa.length-MA.onsiteQuota)*MA.onsiteFee).toLocaleString()} บาท`:""}</span></div>
+ <div class="kpi"><b>${closed.length}</b><span>งานซ่อมที่ปิดในเดือนนี้</span></div>
+ <div class="kpi"><b class="${over.length?"red":""}">${over.length}</b><span>งานค้างเกิน ${MA.fixDays} วัน</span></div>
+</div>
+<h2>1. การเข้างานของผู้รับเหมา</h2>
+<table><tr><th style="width:12%">วันที่</th><th style="width:12%">ประเภท</th><th style="width:14%">ช่าง</th><th>งานที่ทำ / ผลตรวจ</th><th style="width:16%">สถานะ</th></tr>
+${vs.length ? vs.map(v => `<tr><td>${fmtTH(v.date)}</td><td>${esc(MA_TYPES[v.type]?.short||v.type)}</td><td>${esc(v.tech||"—")}</td><td>${v.jobs&&v.jobs.length?`<b>${esc(v.jobs.map(j=>j.cam).join(", "))}</b>${v.closed?" (ปิดงาน)":""}<br>`:""}${esc(v.note||"")}</td><td>${ST[v.status]||esc(v.status)}${v.okBy?`<br><span style="color:#6b7280;font-size:9.5pt">${esc(v.okBy)} ${v.okAt?fmtTH(v.okAt):""}</span>`:""}</td></tr>`).join("") : `<tr><td colspan="5" class="empty">ไม่มีการเข้างานในเดือนนี้</td></tr>`}
+</table>
+<h2>2. งานซ่อมที่ปิดในเดือนนี้ (พื้นที่ MA)</h2>
+<table><tr><th style="width:20%">กล้อง</th><th style="width:14%">อาการ</th><th style="width:12%">วันที่แจ้ง</th><th style="width:12%">วันที่เสร็จ</th><th style="width:9%">ใช้เวลา</th><th>ผู้แก้ / หมายเหตุ</th></tr>
+${closed.length ? closed.sort((a,b)=>a.fixDate.localeCompare(b.fixDate)).map(l => { const n = dd(l.date,l.fixDate); return `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.status)}</td><td>${fmtTH(l.date)}</td><td>${fmtTH(l.fixDate)}</td><td class="${n>MA.fixDays?"red":""}">${n} วัน</td><td>${esc(l.fixBy||"")}${l.fixNote?`<br><span style="color:#6b7280">${esc(l.fixNote)}</span>`:""}</td></tr>`; }).join("") : `<tr><td colspan="6" class="empty">ไม่มีงานที่ปิดในเดือนนี้</td></tr>`}
+</table>
+<h2>3. งานค้างเกินกำหนด ${MA.fixDays} วัน ณ ${fmtTH(asOf)}</h2>
+<table><tr><th style="width:24%">กล้อง</th><th style="width:16%">อาการ</th><th style="width:14%">วันที่แจ้ง</th><th style="width:12%">ค้าง</th><th>สถานะ</th></tr>
+${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.status)}</td><td>${fmtTH(l.date)}</td><td class="red">${dd(l.date,asOf)} วัน</td><td>${esc(normFix(l.fix))}</td></tr>`).join("") : `<tr><td colspan="5" class="empty">ไม่มีงานเกินกำหนด</td></tr>`}
+</table>
+<div class="sign"><div><div class="line"></div>ผู้รับเหมา (${esc(MA.vendorKey)})<br>วันที่ ........../........../..........</div><div><div class="line"></div>ผู้ตรวจรับ (ฝ่ายไอที)<br>วันที่ ........../........../..........</div>
+<div class="foot">ออกรายงานจากระบบ CCTV RAYONGBOARD โดย ${esc(myName)} · ${fmtTH(todayISO())} ${nowHM()}</div></div>
+</body></html>`;
+    // พิมพ์ผ่าน iframe ที่ซ่อนไว้ (ไม่โดนบล็อกป๊อปอัป ใช้ได้ทั้งคอมและมือถือ)
+    const old = document.getElementById("rb-print"); if (old) old.remove();
+    const fr = document.createElement("iframe");
+    fr.id = "rb-print"; fr.setAttribute("aria-hidden","true");
+    fr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0";
+    document.body.appendChild(fr);
+    const d = fr.contentWindow.document; d.open(); d.write(html); d.close();
+    window.__lastReport = html;   // ไว้ให้ชุดทดสอบตรวจเนื้อหา
+    const go = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch(e){} };
+    (fr.contentWindow.document.fonts && fr.contentWindow.document.fonts.ready ? fr.contentWindow.document.fonts.ready : Promise.resolve()).then(()=>setTimeout(go, 300));
+    logAudit("report", `รายงาน MA ${monthTH}`, "เปิดรายงานพิมพ์");
+  };
+
+  // ── เตือนสำรองข้อมูลทุก 7 วัน (ผู้ดูแล) ──
+  const backupDays = lastBackup ? Math.max(0, Math.round((new Date(todayISO()+"T00:00:00") - new Date(lastBackup+"T00:00:00"))/86400000)) : null;
+  const needBackup = isAdmin && (backupDays === null || backupDays >= 7);
+
   const canEditMa = (v) => isAdmin || (isVendor && v.status === "pending" && v.byUser === (auth && auth.user));
 
   const NAV = isVendor
@@ -1999,7 +2150,12 @@ function App() {
           <div style={t.wrap} className="rb-wrap">
             <div style={t.pageHead}>
               <div><div style={t.h1}><span style={t.h1Icon("#16A34A")}><PageIcon kind="record"/></span>บันทึกเหตุการณ์</div><div style={t.h1sub}>{fmtTH(todayISO())}</div></div>
-              {(auth.role === "staff" || isAdmin) && <button onClick={()=>setShowDuty(true)} className="tap rb-dutyOpen" style={t.dutyOpenBtn} title="ดูหน้าที่พนักงาน CCTV"><Emo e="📋"/> หน้าที่พนักงาน</button>}
+              <div style={{display:"flex", gap:8, flexWrap:"wrap", alignItems:"center"}} className="rb-recActs">
+                {(auth.role === "staff" || isAdmin) && <button onClick={()=>setShowDuty(true)} className="tap rb-dutyOpen" style={t.dutyOpenBtn} title="ดูหน้าที่พนักงาน CCTV"><Emo e="📋"/> หน้าที่พนักงาน</button>}
+                {auth.role === "staff" && (() => { const h = myHandover(); const sh = shiftNow(); return h
+                  ? <button onClick={openHandover} className="tap" style={{...t.dutyOpenBtn, borderColor:hex("#16A34A",.4), color:"#16A34A", background:hex("#16A34A",dark?.12:.07)}} title="ส่งกะแล้ว แตะเพื่อส่งใหม่"><Emo e="✅"/> ส่งกะ{sh.name}แล้ว {h.at.slice(11)}</button>
+                  : <button onClick={openHandover} className="tap" style={{...t.dutyOpenBtn, borderColor:hex("#14B8A6",.45), color:"#0F9488", background:hex("#14B8A6",dark?.14:.08)}}><Emo e="🤝"/> ส่งกะ{sh.name}</button>; })()}
+              </div>
             </div>
             <div style={t.recGrid} className="rb-recGrid">
               {/* ฟอร์มซ้าย */}
@@ -2147,7 +2303,10 @@ function App() {
           <div style={t.wrap} className="rb-wrap">
             <div style={t.pageHead}>
               <div><div style={t.h1}><span style={t.h1Icon(isVendor?"#F59E0B":"#0B6FC4")}><PageIcon kind={isVendor?"repair":"history"}/></span>{isVendor ? "งานซ่อมกล้อง" : "ประวัติการบันทึก"}</div><div style={t.h1sub}>{view.length} รายการ{histMode==="day" ? ` · วันที่ ${fmtTH(histDay)}` : (histMode==="range" ? ((histFrom||histTo) ? ` · ${histFrom?fmtTH(histFrom):"เริ่มต้น"} ถึง ${histTo?fmtTH(histTo):"ล่าสุด"}` : "") : (mFilter!=="all" ? ` · เดือน${TH_M[+mFilter.slice(5)-1]}` : " · ทุกเดือน"))}{byFilter!=="all" ? ` · ${byFilter}` : ""}{camQ ? ` · กล้อง ${camQ}` : ""}</div></div>
-              <button onClick={exportX} className="tap" style={{...t.exportBtn, marginRight:52}}><Emo e="⬇"/> ส่งออก Excel{mFilter!=="all" && ` (${TH_M[+mFilter.slice(5)-1]})`}</button>
+              <div style={{display:"flex", gap:8, flexWrap:"wrap", marginRight:52}} className="rb-headBtn">
+                {isAdmin && <button onClick={()=>setAuditBox({q:"", act:"all"})} className="tap" style={{...t.exportBtn, borderColor:t.border, background:"transparent", color:t.text}}><Emo e="🕘"/> ประวัติการแก้ไข</button>}
+                <button onClick={exportX} className="tap" style={t.exportBtn}><Emo e="⬇"/> ส่งออก Excel{mFilter!=="all" && ` (${TH_M[+mFilter.slice(5)-1]})`}</button>
+              </div>
             </div>
 
             <div style={t.filterBar} className="rb-filterBar">
@@ -2222,7 +2381,7 @@ function App() {
                         <span style={t.jobWhen}>{fmtTH(l.date)}{l.time?` · ${l.time} น.`:""}{needsFix(l.status)&&!fixDone(l) ? <b style={{color:ageInfo(l).warn?"#EF4444":t.dim}}> · {ageInfo(l).text}</b> : ` · ${l.shift}`}</span>
                       </div>
 
-                      {l.cam ? <div style={t.jobCam}>{l.cam}</div> : <div style={{...t.jobCam, fontFamily:"inherit", fontSize:14}}>{l.detail||"เหตุการณ์"}</div>}
+                      {l.cam ? <div style={{...t.jobCam, cursor:"pointer"}} onClick={ev=>{ev.stopPropagation(); setCamView(l.cam);}} title="ดูประวัติกล้องตัวนี้">{l.cam} <span style={{fontSize:12, opacity:.55}}>›</span></div> : <div style={{...t.jobCam, fontFamily:"inherit", fontSize:14}}>{l.detail||"เหตุการณ์"}</div>}
                       <div style={t.jobPlace}>
                         {l.zone && <span><Emo e={ZONE_EMOJI[l.zone]||""}/> {l.zone}</span>}
                         {l.area && <span> · {l.area}</span>}
@@ -2291,7 +2450,7 @@ function App() {
                       <td style={{...t.td, whiteSpace:"nowrap"}}>{l.shift}</td>
                       <td style={t.td}><span style={stBadge(l)} title={stTitle(l)}><Emo e={stOf(l.status).emoji}/> {l.status}</span>{fixDone(l) && (l.movedTo ? <div style={{...t.stDone, color:t.dim}}>ย้ายไปงานใหม่</div> : <div style={t.stDone}>ซ่อมเสร็จแล้ว</div>)}</td>
                       <td style={t.td}>{l.zone?<span style={{...t.zoneBadge, background:hex(ZONE_COLOR[l.zone]||"#64748B",dark?.16:.12), color:ZONE_COLOR[l.zone]||"#64748B"}}><Emo e={ZONE_EMOJI[l.zone]||""}/> {l.zone}</span>:"—"}</td>
-                      <td style={{...t.td, fontFamily:mono, fontWeight:600}}>{l.cam||"—"}{canSeeIp && l.cam && ips[l.cam] && <div style={t.ipText}>{ips[l.cam]}</div>}</td>
+                      <td style={{...t.td, fontFamily:mono, fontWeight:600}}>{l.cam ? <span className="tap" onClick={ev=>{ev.stopPropagation(); setCamView(l.cam);}} style={{cursor:"pointer", borderBottom:`1px dashed ${t.dim}66`}} title="ดูประวัติกล้องตัวนี้">{l.cam}</span> : "—"}{canSeeIp && l.cam && ips[l.cam] && <div style={t.ipText}>{ips[l.cam]}</div>}</td>
                       <td style={t.td}><div>{l.area}</div>{l.detail && <div style={{color:t.dim, fontSize:12}}>{l.detail}</div>}<FromJob t={t} l={l}/>{l.img && (imgOf(l) ? <img src={imgOf(l)} style={t.tdImg} onClick={()=>setPreview(imgOf(l))}/> : <div style={t.imgLoad}>กำลังโหลดรูป…</div>)}</td>
                       <td style={{...t.td, minWidth:92}}><Name text={l.by}/></td>
                       <td style={t.td} onClick={e=>e.stopPropagation()}>{l.movedTo ? <MovedTag t={t} l={l}/> : needsFix(l.status) ? <div><FixTag ro={isViewer} onClick={()=>openFix(l.id)} style={{...t.fixBtn, color:FIX[normFix(l.fix)], borderColor:FIX[normFix(l.fix)]}} title={fixDone(l) ? "จบงานแล้ว · แก้ได้เฉพาะวันที่/หมายเหตุ" : "เปลี่ยนสถานะ / แก้วันที่เสร็จ"}>{fixDone(l) ? "✓ "+normFix(l.fix) : normFix(l.fix)+(isViewer?"":" ▾")}</FixTag>{!fixDone(l) && <div style={{fontSize:11, color:ageInfo(l).warn?"#EF4444":t.dim, marginTop:4, fontWeight:600}}>{ageInfo(l).text}</div>}{(l.fixDate||l.fixBy||l.fixNote) && <div style={{...t.fixInfo, color: fixDone(l) ? "#16A34A" : t.dim}}>{l.fixDate && <div><Emo e="🗓"/> {fmtTH(l.fixDate)}</div>}{l.fixBy && <div><Emo e="👷"/> <Name text={l.fixBy}/></div>}{l.fixNote && <div style={{color:t.dim}}><Emo e="📝"/> {l.fixNote}</div>}{l.imgFix && (imgFixOf(l) ? <img src={imgFixOf(l)} style={{...t.tdImg, marginTop:6}} onClick={()=>setPreview(imgFixOf(l))} title="รูปหลังแก้ไข"/> : <div style={t.imgLoad}>กำลังโหลดรูป…</div>)}</div>}</div> : <span style={{color:t.dim}}>—</span>}</td>
@@ -2339,7 +2498,10 @@ function App() {
           <div style={t.wrap} className="rb-wrap">
             <div style={t.pageHead}>
               <div><div style={t.h1}><span style={t.h1Icon("#F59E0B")}><PageIcon kind="ma"/></span>บันทึก MA</div><div style={t.h1sub}>{MA.title} · {MA.vendor}</div></div>
-              <button onClick={()=>openMaForm()} className="tap rb-headBtn" style={{...t.submit, width:"auto", marginTop:0, padding:"11px 20px", fontSize:14.5, marginRight:52}}><Emo e="➕"/> ลงบันทึกการเข้างาน</button>
+              <div style={{display:"flex", gap:8, flexWrap:"wrap", alignItems:"center", marginRight:52}} className="rb-headBtn">
+                {isAdmin && <button onClick={()=>setReportBox({month: todayISO().slice(0,7)})} className="tap" style={t.exportBtn}><Emo e="🖨"/> รายงานประจำเดือน</button>}
+                <button onClick={()=>openMaForm()} className="tap" style={{...t.submit, width:"auto", marginTop:0, padding:"11px 20px", fontSize:14.5}}><Emo e="➕"/> ลงบันทึกการเข้างาน</button>
+              </div>
             </div>
             {isVendor && <div style={{...t.note, marginTop:0, marginBottom:16}}><Emo e="📝"/> ทุกครั้งที่เข้ามาแก้ไขหรือตรวจระบบ ให้ลงบันทึกที่นี่ · เลือกงานซ่อมที่ทำแล้วปิดงานได้ในครั้งเดียว · ไอทีจะยืนยันอีกครั้ง</div>}
             <div style={t.maSum} className="rb-maSum">
@@ -2401,6 +2563,16 @@ function App() {
                 <button onClick={exportX} className="tap" style={t.exportBtn}><Emo e="⬇"/> ส่งออก Excel</button>
               </div>
             </div>
+            {needBackup && (
+              <div style={t.bkBanner} className="rb-bkBanner">
+                <span style={{fontSize:22}}><Emo e="💾"/></span>
+                <div style={{flex:1, minWidth:0}}>
+                  <b>{backupDays===null ? "ยังไม่เคยสำรองข้อมูลจากเครื่องนี้" : `ไม่ได้สำรองข้อมูลมา ${backupDays} วันแล้ว`}</b>
+                  <div style={{fontSize:12.5, opacity:.8, marginTop:2}}>ควรดาวน์โหลดเก็บทุกสัปดาห์ ไว้ในเครื่องหรือไดรฟ์องค์กร · ห้ามอัปไฟล์นี้ขึ้น GitHub (มี IP กล้อง)</div>
+                </div>
+                <button onClick={exportBackup} className="tap" style={{...t.exportBtn, background:"#fff"}}><Emo e="⬇"/> ดาวน์โหลดเลย</button>
+              </div>
+            )}
             {/* แถวหลัก: สุขภาพกล้องรวม + งานที่ต้องตามวันนี้ */}
             <div style={t.heroGrid} className="rb-heroGrid">
               {(() => {
@@ -2469,6 +2641,34 @@ function App() {
               </div>
             </div>
 
+            {isAdmin && (() => {
+              // สถานะส่งกะ 3 กะล่าสุด (กะปัจจุบันย้อนหลัง)
+              const order = ["เช้า","บ่าย","ดึก"]; const cur = shiftNow();
+              const slots = []; let d = cur.date, i = order.indexOf(cur.name);
+              for (let k = 0; k < 3; k++) {
+                slots.push({ date:d, name:order[i], key:`${d}_${order[i]}`, now:k===0 });
+                i--; if (i < 0) { i = 2; const x = new Date(d+"T00:00:00"); x.setDate(x.getDate()-1); d = isoLocal(x); }
+              }
+              return (
+                <div style={{...t.panel, marginBottom:18}}>
+                  <div style={{display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, marginBottom:12}}>
+                    <div style={{...t.panelTitle, marginBottom:0}}><Emo e="🤝"/> การส่งกะ</div>
+                    <span style={{fontSize:12, color:t.dim}}>3 กะล่าสุด</span>
+                  </div>
+                  <div style={{display:"flex", gap:10, flexWrap:"wrap"}}>
+                    {slots.map(sl => { const hs = (handovers||[]).filter(h => h.key===sl.key); const ok = hs.length>0; const c = ok ? "#16A34A" : sl.now ? "#0EA5E9" : "#EF4444"; return (
+                      <div key={sl.key} style={{...t.hoRow, borderColor:hex(c,.35), background:hex(c, dark?.1:.05)}}>
+                        <div style={{display:"flex", justifyContent:"space-between", gap:8, alignItems:"center"}}>
+                          <b style={{fontSize:14}}>กะ{sl.name} <span style={{fontWeight:500, fontSize:12, color:t.dim}}>{fmtTH(sl.date).slice(0,5)}</span></b>
+                          <span style={{fontSize:12, fontWeight:700, color:c}}>{ok ? "✅ ส่งแล้ว" : sl.now ? "🕐 กำลังอยู่ในกะ" : "⚠️ ยังไม่ส่ง"}</span>
+                        </div>
+                        {ok ? hs.map(h => <div key={h.id} style={{fontSize:12.5, marginTop:6, lineHeight:1.45}}>{h.by} · {h.at.slice(11)} · บันทึก {h.mine}{h.note && <div style={{color:t.dim, overflowWrap:"anywhere"}}>“{h.note}”</div>}</div>)
+                            : <div style={{fontSize:12.5, color:t.dim, marginTop:6}}>{sl.now ? "พนักงานกดส่งกะก่อนออกกะ" : "ไม่มีการกดส่งกะ"}</div>}
+                      </div>); })}
+                  </div>
+                </div>
+              );
+            })()}
             {isAdmin && (() => {
               const toStart = maDaysTo(MA.start), toEnd = maDaysTo(MA.end);
               const running = toStart <= 0 && toEnd >= 0;
@@ -2571,7 +2771,7 @@ function App() {
                 <div style={t.panelTitle}><Emo e="🔴"/> กล้องที่ดับบ่อยที่สุด</div>
                 {topCams.length===0 && <div style={t.empty}>ยังไม่มีข้อมูล</div>}
                 {topCams.map(([c,n],i)=>(
-                  <div key={c} style={{...t.rankRow, cursor:"pointer"}} onClick={()=>drillTo({cam:c})} title={`ดูประวัติของ ${c}`}>
+                  <div key={c} style={{...t.rankRow, cursor:"pointer"}} onClick={()=>setCamView(c)} title={`ดูประวัติของ ${c}`}>
                     <span style={{...t.rankBadge, background: i<3 ? hexA("#F59E0B",dark?.2:.13,dark) : hexA("#94A3B8",dark?.16:.1,dark), color: i<3 ? "#F59E0B" : t.dim}}>{i+1}</span>
                     <span style={t.rankCam}>{c}</span>
                     <div style={t.barTrack}><div style={{...t.barFill, width:`${(n/topCams[0][1])*100}%`}}/></div>
@@ -3179,6 +3379,154 @@ function App() {
           </div>
         </div></Modal>
       )}
+      {/* ===== ประวัติการแก้ไข (ผู้ดูแล) ===== */}
+      {auditBox && isAdmin && (<Modal>
+        <div style={t.modalBg} onClick={()=>setAuditBox(null)}>
+          <div style={{...t.modalCard, maxWidth:760, maxHeight:"90vh", display:"flex", flexDirection:"column", padding:0}} onClick={e=>e.stopPropagation()}>
+            {(() => {
+              const q = auditBox.q.trim().toLowerCase();
+              const rows = (audit||[]).filter(a => (auditBox.act==="all" || a.action===auditBox.act || (auditBox.act==="ma" && a.action.startsWith("ma_")))
+                && (!q || [a.by,a.target,a.detail,a.user].join(" ").toLowerCase().includes(q)));
+              return <>
+                <div style={{padding:"20px 22px 12px", borderBottom:`1px solid ${t.border}`}}>
+                  <div style={{display:"flex", alignItems:"center", justifyContent:"space-between", gap:10}}>
+                    <div style={{fontWeight:700, fontSize:19}}><Emo e="🕘"/> ประวัติการแก้ไข</div>
+                    <button onClick={()=>setAuditBox(null)} className="tap" style={t.camClose} aria-label="ปิด">✕</button>
+                  </div>
+                  <div style={{fontSize:12.5, color:t.dim, marginTop:4}}>ใครเพิ่ม แก้ ลบ หรือปิดงาน เมื่อไหร่ · เก็บล่าสุด {AUDIT_MAX.toLocaleString()} รายการ</div>
+                  <div style={{display:"flex", gap:8, marginTop:12, flexWrap:"wrap"}}>
+                    <input value={auditBox.q} onChange={e=>setAuditBox({...auditBox, q:e.target.value})} placeholder="ค้นหาชื่อกล้อง / ผู้ทำ" style={{...t.select, flex:"1 1 200px"}}/>
+                    <Pick t={t} value={auditBox.act} onChange={v=>setAuditBox({...auditBox, act:v})} style={t.select}
+                      options={[["all","ทุกการกระทำ"],["add","เพิ่ม"],["edit","แก้ไข"],["del","ลบ"],["fix","สถานะงาน"],["move","เปลี่ยนอาการ"],["ma","MA"],["handover","ส่งกะ"],["backup","สำรอง/กู้คืน"]]}/>
+                  </div>
+                </div>
+                <div style={{overflowY:"auto", padding:"6px 22px 18px"}}>
+                  {rows.length===0 && <div style={{...t.empty, padding:30}}>ยังไม่มีประวัติ{q||auditBox.act!=="all" ? "ที่ตรงกับตัวกรอง" : " · จะเริ่มเก็บตั้งแต่ตอนนี้"}</div>}
+                  {rows.slice(0,300).map(a => { const [lb,c] = AUDIT_ACT[a.action] || [a.action,"#64748B"]; return (
+                    <div key={a.id} style={t.auditRow}>
+                      <div style={{fontSize:12, color:t.dim, whiteSpace:"nowrap", minWidth:92}}>{fmtTH(a.at.slice(0,10))}<br/>{a.at.slice(11)}</div>
+                      <div style={{flex:1, minWidth:0}}>
+                        <div style={{display:"flex", alignItems:"center", gap:7, flexWrap:"wrap"}}>
+                          <span style={{fontSize:11.5, fontWeight:700, padding:"2px 9px", borderRadius:999, background:hex(c, dark?.18:.11), color:c}}>{lb}</span>
+                          <b style={{fontSize:14}}>{a.target}</b>
+                        </div>
+                        {a.detail && <div style={{fontSize:12.5, color:t.dim, marginTop:4, lineHeight:1.5, overflowWrap:"anywhere"}}>{a.detail}</div>}
+                      </div>
+                      <div style={{fontSize:12.5, textAlign:"right", whiteSpace:"nowrap"}}>{a.by}<div style={{fontSize:11, color:t.dim}}>{ROLE_TH[a.role]||a.role}</div></div>
+                    </div>); })}
+                  {rows.length>300 && <div style={{fontSize:12, color:t.dim, textAlign:"center", marginTop:10}}>แสดง 300 รายการล่าสุด · ค้นหาเพื่อดูรายการเก่า</div>}
+                </div>
+              </>; })()}
+          </div>
+        </div></Modal>
+      )}
+
+      {/* ===== หน้ารายตัวกล้อง ===== */}
+      {camView && (<Modal>
+        <div style={t.modalBg} onClick={()=>setCamView("")}>
+          <div style={{...t.modalCard, maxWidth:680, maxHeight:"90vh", display:"flex", flexDirection:"column", padding:0}} onClick={e=>e.stopPropagation()}>
+            {(() => {
+              const ls = (logs||[]).filter(l => l.cam===camView).sort((a,b)=> (b.date+(b.time||"")).localeCompare(a.date+(a.time||"")) || b.id-a.id);
+              const zone = ls[0]?.zone || "";
+              const jobs = ls.filter(l => needsFix(l.status));
+              const open = jobs.find(l => !fixDone(l));
+              const days = (a,b) => Math.max(0, Math.round((new Date(b+"T00:00:00") - new Date(a+"T00:00:00"))/86400000));
+              const doneJobs = jobs.filter(l => fixDone(l) && l.fixDate && !l.movedTo);
+              const avg = doneJobs.length ? (doneJobs.reduce((s,l)=>s+days(l.date,l.fixDate),0)/doneJobs.length) : null;
+              const downN = ls.filter(l => l.status==="กล้องดับ").length;
+              const byStatus = {}; jobs.forEach(l => { byStatus[l.status] = (byStatus[l.status]||0)+1; });
+              const often = downN >= 3;
+              return <>
+                <div style={{padding:"20px 22px 14px", borderBottom:`1px solid ${t.border}`}}>
+                  <div style={{display:"flex", alignItems:"flex-start", justifyContent:"space-between", gap:10}}>
+                    <div style={{minWidth:0}}>
+                      <div style={{fontFamily:mono, fontWeight:700, fontSize:20, overflowWrap:"anywhere"}}>{camView}</div>
+                      <div style={{fontSize:13, color:t.dim, marginTop:3}}>{zone && <><Emo e={ZONE_EMOJI[zone]||""}/> {zone}</>}{canSeeIp && ips[camView] && <span style={{fontFamily:mono}}> · {ips[camView]}</span>}</div>
+                    </div>
+                    <button onClick={()=>setCamView("")} className="tap" style={t.camClose} aria-label="ปิด">✕</button>
+                  </div>
+                  <div style={t.camStats} className="rb-camStats">
+                    <div style={t.camStat}><div style={t.camStatN}>{jobs.length}</div><div style={t.camStatL}>แจ้งปัญหาทั้งหมด</div></div>
+                    <div style={t.camStat}><div style={{...t.camStatN, color:downN?"#F59E0B":t.dim}}>{downN}</div><div style={t.camStatL}>ครั้งที่ดับ</div></div>
+                    <div style={t.camStat}><div style={t.camStatN}>{avg===null ? "—" : avg.toFixed(avg<10?1:0)}<span style={{fontSize:13, color:t.dim}}>{avg===null?"":" วัน"}</span></div><div style={t.camStatL}>เฉลี่ยซ่อมเสร็จ</div></div>
+                    <div style={t.camStat}><div style={{...t.camStatN, fontSize:16, color:open?stOf(open.status).dot:"#16A34A"}}>{open ? normFix(open.fix) : "ใช้งานได้"}</div><div style={t.camStatL}>{open ? `${open.status} · ค้าง ${days(open.date, todayISO())} วัน` : "สถานะตอนนี้"}</div></div>
+                  </div>
+                  {often && <div style={{...t.note, marginTop:12, marginBottom:0, background:hex("#F59E0B",dark?.14:.09), borderColor:hex("#F59E0B",.3)}}><Emo e="💡"/> ดับมาแล้ว {downN} ครั้ง ควรพิจารณาเปลี่ยนกล้อง/สาย หรือตรวจจุดติดตั้ง</div>}
+                </div>
+                <div style={{overflowY:"auto", padding:"14px 22px 18px"}}>
+                  <div style={{fontSize:13, fontWeight:700, color:t.dim, marginBottom:8}}>ไทม์ไลน์ ({ls.length} รายการ)</div>
+                  {ls.length===0 && <div style={t.empty}>ยังไม่มีประวัติของกล้องตัวนี้</div>}
+                  {ls.map((l,i) => { const c = stOf(l.status).dot; const fx = normFix(l.fix); const dn = fixDone(l); return (
+                    <div key={l.id} style={{display:"flex", gap:12}}>
+                      <div style={{display:"flex", flexDirection:"column", alignItems:"center", width:14, flexShrink:0}}>
+                        <span style={{width:12, height:12, borderRadius:999, background:c, marginTop:5, boxShadow:`0 0 0 4px ${hex(c,.15)}`}}/>
+                        {i<ls.length-1 && <span style={{flex:1, width:2, background:`${t.dim}33`, marginTop:4}}/>}
+                      </div>
+                      <div style={{flex:1, minWidth:0, paddingBottom:16}}>
+                        <div style={{display:"flex", alignItems:"center", gap:8, flexWrap:"wrap"}}>
+                          <b style={{fontSize:14, color:c}}><Emo e={stOf(l.status).emoji}/> {l.status}</b>
+                          <span style={{fontSize:12, color:t.dim}}>{fmtTH(l.date)}{l.time ? " "+l.time : ""} · กะ{l.shift} · {l.by}</span>
+                        </div>
+                        {l.detail && <div style={{fontSize:13, marginTop:3}}>{l.detail}</div>}
+                        {needsFix(l.status) && <div style={{fontSize:12.5, marginTop:4, color: l.movedTo ? "#8B5CF6" : dn ? "#16A34A" : "#D97706"}}>
+                          {l.movedTo ? `↪ ย้ายไปงาน${l.movedTo.status}` : dn ? `✅ ${fx}${l.fixDate ? ` ${fmtTH(l.fixDate)} (${days(l.date,l.fixDate)} วัน)` : ""}${l.fixBy ? " · "+l.fixBy : ""}` : `⏳ ${fx} · ค้าง ${days(l.date, todayISO())} วัน`}
+                        </div>}
+                        {l.fixNote && <div style={{fontSize:12, color:t.dim, marginTop:2, whiteSpace:"pre-wrap"}}>{l.fixNote}</div>}
+                      </div>
+                    </div>); })}
+                </div>
+                <div style={{padding:"12px 22px", borderTop:`1px solid ${t.border}`, display:"flex", gap:10}}>
+                  <button onClick={()=>{ const c = camView; setCamView(""); drillTo({cam:c, now:true}); }} className="tap" style={{...t.exportBtn, flex:1}}><Emo e="📋"/> ดูในหน้าประวัติ</button>
+                </div>
+              </>; })()}
+          </div>
+        </div></Modal>
+      )}
+
+      {/* ===== ส่งกะ ===== */}
+      {hoBox && (<Modal>
+        <div style={t.modalBg} onClick={()=>setHoBox(null)}>
+          <div style={{...t.modalCard, maxWidth:520, maxHeight:"92vh", overflowY:"auto"}} onClick={e=>e.stopPropagation()}>
+            <div style={{fontWeight:700, fontSize:20}}><Emo e="🤝"/> ส่งกะ{hoBox.name} · {fmtTH(hoBox.date)}</div>
+            <div style={{fontSize:13, color:t.dim, marginTop:4}}>ตรวจให้ครบก่อนกดส่งกะ กะถัดไปและไอทีจะเห็นบันทึกนี้</div>
+            <div style={t.hoSum}>
+              <div><b style={{fontSize:22}}>{hoBox.mine}</b><div style={{fontSize:12, color:t.dim}}>บันทึกในกะนี้</div></div>
+              <div><b style={{fontSize:22, color:hoBox.open?"#D97706":"#16A34A"}}>{hoBox.open}</b><div style={{fontSize:12, color:t.dim}}>งานค้างทั้งหมด</div></div>
+              <div><b style={{fontSize:22, color:hoBox.newOpen?"#EF4444":t.dim}}>{hoBox.newOpen}</b><div style={{fontSize:12, color:t.dim}}>ปัญหาใหม่ในกะนี้</div></div>
+            </div>
+            <div style={t.label}><Emo e="✅"/> เช็กก่อนส่งกะ</div>
+            {HO_CHECKS.map((c,i) => (
+              <label key={i} style={{...t.hoCheck, borderColor: hoBox.checks[i] ? "#16A34A" : t.border, background: hoBox.checks[i] ? hex("#16A34A", dark?.12:.07) : "transparent"}}>
+                <input type="checkbox" checked={!!hoBox.checks[i]} onChange={e=>{ const ck=[...hoBox.checks]; ck[i]=e.target.checked; setHoBox({...hoBox, checks:ck}); }} style={{width:18, height:18, accentColor:"#16A34A"}}/>
+                <span>{c}</span>
+              </label>))}
+            <div style={t.label}><Emo e="📝"/> ฝากกะถัดไป (ถ้ามี)</div>
+            <textarea value={hoBox.note} onChange={e=>setHoBox({...hoBox, note:e.target.value})} rows={3} placeholder="เช่น กล้อง RP_SR8_3_002 ภาพกระตุกเป็นช่วง ๆ ฝากดูต่อ" style={{...t.input, resize:"vertical", fontFamily:"inherit"}}/>
+            <div style={{display:"flex", gap:10, marginTop:18}}>
+              <button onClick={()=>setHoBox(null)} className="tap" style={{...t.dashExport, flex:1}}>ยกเลิก</button>
+              <button onClick={saveHandover} className="tap" style={{...t.submit, marginTop:0, flex:2, opacity: hoBox.checks.every(Boolean) ? 1 : .55}}><Emo e="🤝"/> ยืนยันส่งกะ</button>
+            </div>
+          </div>
+        </div></Modal>
+      )}
+
+      {/* ===== รายงาน MA รายเดือน ===== */}
+      {reportBox && isAdmin && (<Modal>
+        <div style={t.modalBg} onClick={()=>setReportBox(null)}>
+          <div style={{...t.modalCard, maxWidth:440}} onClick={e=>e.stopPropagation()}>
+            <div style={{fontWeight:700, fontSize:19}}><Emo e="🖨"/> รายงาน MA ประจำเดือน</div>
+            <div style={{fontSize:13, color:t.dim, marginTop:4}}>สรุปการเข้างาน งานที่ปิด และงานเกินกำหนด พร้อมช่องลงนาม · บันทึกเป็น PDF ได้จากหน้าต่างพิมพ์</div>
+            <div style={t.label}><Emo e="📅"/> เดือน</div>
+            <Pick t={t} value={reportBox.month} onChange={v=>setReportBox({...reportBox, month:v})} style={{...t.select, width:"100%"}}
+              options={maReportMonths().map(m=>[m, `${TH_M[+m.slice(5)-1]} ${+m.slice(0,4)+543}`])}/>
+            <div style={{display:"flex", gap:10, marginTop:18}}>
+              <button onClick={()=>setReportBox(null)} className="tap" style={{...t.dashExport, flex:1}}>ยกเลิก</button>
+              <button onClick={()=>{ printMaReport(reportBox.month); setReportBox(null); }} className="tap" style={{...t.submit, marginTop:0, flex:2}}><Emo e="🖨"/> เปิดรายงาน</button>
+            </div>
+          </div>
+        </div></Modal>
+      )}
+
       {maForm && (<Modal>
         <div style={t.modalBg} onClick={()=>setMaForm(null)}>
           <div style={{...t.modalCard, maxWidth:620, maxHeight:"92vh", overflowY:"auto"}} onClick={e=>e.stopPropagation()}>
@@ -3972,6 +4320,16 @@ function mk(dark){
     ipText:{fontSize:11, fontWeight:400, color:dim, fontFamily:mono, marginTop:2},
     zoneBadge:{display:"inline-flex", alignItems:"center", gap:4, fontSize:12.5, fontWeight:600, padding:"4px 10px", borderRadius:8, whiteSpace:"nowrap"},
     miniEmpty:{textAlign:"center", padding:"40px 20px", color:dim, fontSize:14, lineHeight:1.6},
+    camClose:{width:34, height:34, borderRadius:10, border:`1px solid ${border}`, background:surf, color:dim, fontSize:15, flexShrink:0, cursor:"pointer"},
+    auditRow:{display:"flex", gap:12, alignItems:"flex-start", padding:"11px 0", borderBottom:`1px solid ${border}`},
+    camStats:{display:"grid", gridTemplateColumns:"repeat(4, minmax(0,1fr))", gap:8, marginTop:14},
+    camStat:{background:surf2, border:`1px solid ${border}`, borderRadius:12, padding:"10px 12px", minWidth:0},
+    camStatN:{fontSize:22, fontWeight:800, lineHeight:1.15, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis"},
+    camStatL:{fontSize:11.5, color:dim, marginTop:3, lineHeight:1.3},
+    hoSum:{display:"grid", gridTemplateColumns:"repeat(3, minmax(0,1fr))", gap:8, marginTop:14, padding:"12px 14px", borderRadius:14, background:surf2, border:`1px solid ${border}`, textAlign:"center"},
+    hoCheck:{display:"flex", alignItems:"center", gap:10, padding:"11px 13px", borderRadius:12, border:"1.5px solid", marginTop:8, cursor:"pointer", fontSize:14},
+    bkBanner:{display:"flex", alignItems:"center", gap:14, padding:"13px 16px", borderRadius:16, marginBottom:16, background:dark?"rgba(245,158,11,.14)":"#FFF7E6", border:`1px solid ${dark?"rgba(245,158,11,.35)":"#FCD9A0"}`, color:dark?"#FCD34D":"#92400E", flexWrap:"wrap"},
+    hoRow:{flex:"1 1 200px", minWidth:0, padding:"12px 14px", borderRadius:14, border:`1px solid ${border}`, background:surf2},
     modalBg:{position:"fixed", inset:0, background:"rgba(0,0,0,.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:100, padding:20},
     modalCard:{background:surf, borderRadius:18, padding:24, maxWidth:480, width:"100%", boxShadow:"0 20px 60px rgba(0,0,0,.3)"},
     copiedBanner:{fontSize:13.5, fontWeight:600, color:"#16A34A", background:hexA("#16A34A",dark?.14:.1,dark), border:`1px solid ${hexA("#16A34A",.25,dark)}`, borderRadius:10, padding:"10px 14px", marginBottom:12},
