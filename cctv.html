@@ -63,6 +63,7 @@
     .rb-dutyFlow{grid-template-columns:minmax(0,1fr) !important;}
     .rb-maSum{grid-template-columns:minmax(0,1fr) !important; gap:10px !important;}
     .rb-camStats{grid-template-columns:repeat(2, minmax(0,1fr)) !important;}
+    .rb-okGrid{grid-template-columns:minmax(0,1fr) !important; gap:8px !important;}
     .rb-recActs{width:100%;}
     .rb-actCams{display:none !important;}
     .rb-actNum{font-size:34px !important; margin:10px 0 4px !important;}
@@ -3201,6 +3202,49 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
         </div></Modal>
       )}
       {detailBox && (()=>{ const l = (logs||[]).find(x=>x.id===detailBox.id) || detailBox; const before=imgOf(l), after=imgFixOf(l); const done=fixDone(l);
+        // ── หน้ารายละเอียด "เหตุการณ์ปกติ" แบบเฉพาะ: สรุปชัด อ่านง่าย ──
+        if (l.status==="ปกติ" && !l.cam) {
+          const DOW = ["อาทิตย์","จันทร์","อังคาร","พุธ","พฤหัสบดี","ศุกร์","เสาร์"];
+          const dt = l.date ? new Date(l.date+"T00:00:00") : null;
+          const sh = SHIFTS.find(x=>x.key===l.shift);
+          const shIco = l.shift==="ดึก" ? "🌙" : l.shift==="บ่าย" ? "⏰" : "☀️";
+          const info = [
+            ["📅", "วันที่", dt ? `${DOW[dt.getDay()]} ${dt.getDate()} ${TH_MS[dt.getMonth()]} ${dt.getFullYear()+543}` : "—"],
+            ["🕐", "เวลาที่บันทึก", l.time ? `${l.time} น.` : "—"],
+            [shIco, "กะ", `${/^[ก-๙]/.test(l.shift||"") ? "กะ" : ""}${l.shift||"—"}`, sh ? `${sh.time} น.` : ""],
+            ["👤", "ผู้รายงาน", l.by || "—"],
+          ];
+          return (
+          <Modal><div style={t.modalBg} onClick={()=>setDetailBox(null)}>
+            <div style={{...t.modalCard, maxWidth:500, maxHeight:"88vh", overflowY:"auto", padding:0}} onClick={e=>e.stopPropagation()}>
+              <div style={t.okHero}>
+                <button onClick={()=>setDetailBox(null)} className="tap" style={{...t.camClose, position:"absolute", top:14, right:14, background:"rgba(255,255,255,.7)"}} aria-label="ปิด">✕</button>
+                <div style={t.okIcon}><Emo e="✅"/></div>
+                <div style={{fontSize:21, fontWeight:800, color:"#15803D", marginTop:12}}>เหตุการณ์ปกติ</div>
+                <div style={{fontSize:13.5, color:dark?"#86EFAC":"#3F7F55", marginTop:4}}>ตรวจภาพครบทุกกล้อง ไม่พบความผิดปกติ</div>
+              </div>
+              <div style={{padding:"18px 22px 20px"}}>
+                <div style={t.okGrid} className="rb-okGrid">
+                  {info.map(([e,k,v,sub]) => (
+                    <div key={k} style={t.okTile}>
+                      <span style={t.okTileIco}><Emo e={e}/></span>
+                      <div style={{minWidth:0}}>
+                        <div style={{fontSize:11.5, color:t.dim}}>{k}</div>
+                        <div style={{fontSize:14.5, fontWeight:700, marginTop:1, overflowWrap:"anywhere"}}>{v}{sub && <span style={{fontSize:12, fontWeight:500, color:t.dim, marginLeft:6, whiteSpace:"nowrap"}}>{sub}</span>}</div>
+                      </div>
+                    </div>))}
+                </div>
+                {l.detail && <div style={{...t.okTile, marginTop:10, alignItems:"flex-start"}}><span style={t.okTileIco}><Emo e="📝"/></span><div><div style={{fontSize:11.5, color:t.dim}}>หมายเหตุ</div><div style={{fontSize:14, marginTop:2, whiteSpace:"pre-wrap"}}>{l.detail}</div></div></div>}
+                {before && <img src={before} style={{...t.baImg, marginTop:12}} onClick={()=>setPreview(before)}/>}
+                {l.editBy && <div style={{fontSize:12, color:t.dim, marginTop:12}}><Emo e="✏"/> แก้ไขล่าสุดโดย {l.editBy} · {l.editAt}</div>}
+                <div style={{display:"flex", gap:10, marginTop:18}}>
+                  {!isVendor && !isViewer && <button onClick={()=>{setDetailBox(null); openEdit(l.id);}} className="tap" style={{...t.dashExport, flex:1}}><Emo e="✏"/> แก้ไข</button>}
+                  <button onClick={()=>setDetailBox(null)} className="tap" style={{...t.submit, marginTop:0, flex:1, background:"linear-gradient(135deg,#22C55E,#15803D)"}}>เรียบร้อย</button>
+                </div>
+              </div>
+            </div>
+          </div></Modal>);
+        }
         return (
         <Modal><div style={t.modalBg} onClick={()=>setDetailBox(null)}>
           <div style={{...t.modalCard, maxWidth:540, maxHeight:"88vh", overflowY:"auto"}} onClick={e=>e.stopPropagation()}>
@@ -3448,7 +3492,7 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
                   <div style={t.camStats} className="rb-camStats">
                     <div style={t.camStat}><div style={t.camStatN}>{jobs.length}</div><div style={t.camStatL}>แจ้งปัญหาทั้งหมด</div></div>
                     <div style={t.camStat}><div style={{...t.camStatN, color:downN?"#F59E0B":t.dim}}>{downN}</div><div style={t.camStatL}>ครั้งที่ดับ</div></div>
-                    <div style={t.camStat}><div style={t.camStatN}>{avg===null ? "—" : avg.toFixed(avg<10?1:0)}<span style={{fontSize:13, color:t.dim}}>{avg===null?"":" วัน"}</span></div><div style={t.camStatL}>เฉลี่ยซ่อมเสร็จ</div></div>
+                    <div style={t.camStat}><div style={t.camStatN}>{avg===null ? "—" : (Number.isInteger(+avg.toFixed(1)) ? Math.round(avg) : avg.toFixed(1))}{avg!==null && <span style={{fontSize:13, color:t.dim, marginLeft:5, fontWeight:600}}>วัน</span>}</div><div style={t.camStatL}>เฉลี่ยซ่อมเสร็จ</div></div>
                     <div style={t.camStat}><div style={{...t.camStatN, fontSize:16, color:open?stOf(open.status).dot:"#16A34A"}}>{open ? normFix(open.fix) : "ใช้งานได้"}</div><div style={t.camStatL}>{open ? `${open.status} · ค้าง ${days(open.date, todayISO())} วัน` : "สถานะตอนนี้"}</div></div>
                   </div>
                   {often && <div style={{...t.note, marginTop:12, marginBottom:0, background:hex("#F59E0B",dark?.14:.09), borderColor:hex("#F59E0B",.3)}}><Emo e="💡"/> ดับมาแล้ว {downN} ครั้ง ควรพิจารณาเปลี่ยนกล้อง/สาย หรือตรวจจุดติดตั้ง</div>}
@@ -3465,7 +3509,7 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
                       <div style={{flex:1, minWidth:0, paddingBottom:16}}>
                         <div style={{display:"flex", alignItems:"center", gap:8, flexWrap:"wrap"}}>
                           <b style={{fontSize:14, color:c}}><Emo e={stOf(l.status).emoji}/> {l.status}</b>
-                          <span style={{fontSize:12, color:t.dim}}>{fmtTH(l.date)}{l.time ? " "+l.time : ""} · กะ{l.shift} · {l.by}</span>
+                          <span style={{fontSize:12, color:t.dim}}>{fmtTH(l.date)}{l.time ? " "+l.time : ""} · {/^[ก-๙]/.test(l.shift||"") ? "กะ"+l.shift : l.shift} · {l.by}</span>
                         </div>
                         {l.detail && <div style={{fontSize:13, marginTop:3}}>{l.detail}</div>}
                         {needsFix(l.status) && <div style={{fontSize:12.5, marginTop:4, color: l.movedTo ? "#8B5CF6" : dn ? "#16A34A" : "#D97706"}}>
@@ -4324,11 +4368,16 @@ function mk(dark){
     auditRow:{display:"flex", gap:12, alignItems:"flex-start", padding:"11px 0", borderBottom:`1px solid ${border}`},
     camStats:{display:"grid", gridTemplateColumns:"repeat(4, minmax(0,1fr))", gap:8, marginTop:14},
     camStat:{background:surf2, border:`1px solid ${border}`, borderRadius:12, padding:"10px 12px", minWidth:0},
-    camStatN:{fontSize:22, fontWeight:800, lineHeight:1.15, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis"},
+    camStatN:{fontSize:22, fontWeight:800, lineHeight:1.45, minHeight:32, display:"flex", alignItems:"center", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis"}, // สูงพอให้สระ/วรรณยุกต์ไทยไม่โดนตัด
     camStatL:{fontSize:11.5, color:dim, marginTop:3, lineHeight:1.3},
     hoSum:{display:"grid", gridTemplateColumns:"repeat(3, minmax(0,1fr))", gap:8, marginTop:14, padding:"12px 14px", borderRadius:14, background:surf2, border:`1px solid ${border}`, textAlign:"center"},
     hoCheck:{display:"flex", alignItems:"center", gap:10, padding:"11px 13px", borderRadius:12, border:"1.5px solid", marginTop:8, cursor:"pointer", fontSize:14},
     bkBanner:{display:"flex", alignItems:"center", gap:14, padding:"13px 16px", borderRadius:16, marginBottom:16, background:dark?"rgba(245,158,11,.14)":"#FFF7E6", border:`1px solid ${dark?"rgba(245,158,11,.35)":"#FCD9A0"}`, color:dark?"#FCD34D":"#92400E", flexWrap:"wrap"},
+    okHero:{position:"relative", textAlign:"center", padding:"30px 22px 22px", background:dark?"linear-gradient(180deg, rgba(34,197,94,.18), rgba(34,197,94,.04))":"linear-gradient(180deg, #E7F8EC, #F6FCF7)", borderBottom:`1px solid ${dark?"rgba(34,197,94,.25)":"#CDEFD7"}`, borderRadius:"inherit", borderBottomLeftRadius:0, borderBottomRightRadius:0},
+    okIcon:{width:68, height:68, borderRadius:999, margin:"0 auto", display:"flex", alignItems:"center", justifyContent:"center", fontSize:32, background:dark?"rgba(34,197,94,.2)":"#fff", boxShadow:"0 0 0 8px rgba(34,197,94,.12), 0 8px 20px rgba(22,163,74,.18)"},
+    okGrid:{display:"grid", gridTemplateColumns:"repeat(2, minmax(0,1fr))", gap:10},
+    okTile:{display:"flex", alignItems:"center", gap:11, padding:"12px 13px", borderRadius:14, background:surf2, border:`1px solid ${border}`, minWidth:0},
+    okTileIco:{width:34, height:34, borderRadius:10, display:"flex", alignItems:"center", justifyContent:"center", fontSize:16, background:dark?"rgba(255,255,255,.06)":"#fff", border:`1px solid ${border}`, flexShrink:0},
     hoRow:{flex:"1 1 200px", minWidth:0, padding:"12px 14px", borderRadius:14, border:`1px solid ${border}`, background:surf2},
     modalBg:{position:"fixed", inset:0, background:"rgba(0,0,0,.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:100, padding:20},
     modalCard:{background:surf, borderRadius:18, padding:24, maxWidth:480, width:"100%", boxShadow:"0 20px 60px rgba(0,0,0,.3)"},
