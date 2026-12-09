@@ -4208,7 +4208,7 @@ function DateStepper({ t, mode, value, onChange, monthCounts, dayCounts, total, 
       </span>
       {pp.open && pp.pos && <div style={{...t.pickMenu, left:pp.pos.left, width:Math.max(300, pp.pos.width||0), maxWidth:"calc(100vw - 32px)", padding:14, borderRadius:20, ...(pp.pos.up?{bottom:"calc(100% + 6px)"}:{top:"calc(100% + 6px)"})}}>
         {mode==="month" ? <>
-          {seg([["เดือนนี้", curM, value===curM], ["เดือนก่อน", ymAdd(curM,-1), value===ymAdd(curM,-1)], ["ทั้งหมด", "all", isAll]])}
+          {seg([["ทั้งหมด", "all", isAll], ["เดือนก่อน", ymAdd(curM,-1), value===ymAdd(curM,-1)], ["เดือนนี้", curM, value===curM]])}
           <div style={t.stNav}>
             <button type="button" className="tap" onClick={()=>setView(view-1)} style={t.mpNav} aria-label="ปีก่อน">‹</button>
             <b style={{fontSize:16}}>ปี {view+543}</b>
@@ -4225,7 +4225,7 @@ function DateStepper({ t, mode, value, onChange, monthCounts, dayCounts, total, 
           </div>
           {!isAll && foot(`${TH_MF[+value.slice(5)-1]} ${+value.slice(0,4)+543}`, monthCounts[value]||0)}
         </> : <>
-          {seg([["วันนี้", today, value===today], ["เมื่อวาน", dAdd(today,-1), value===dAdd(today,-1)]])}
+          {seg([["เมื่อวาน", dAdd(today,-1), value===dAdd(today,-1)], ["วันนี้", today, value===today]])}
           <div style={t.stNav}>
             <button type="button" className="tap" onClick={()=>setView(ymAdd(view,-1))} style={t.mpNav} aria-label="เดือนก่อน">‹</button>
             <b style={{fontSize:16}}>{TH_MF[+view.slice(5)-1]} {+view.slice(0,4)+543}</b>
