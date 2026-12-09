@@ -995,6 +995,7 @@ function App() {
   const stTitle = (l) => l.movedTo ? `อาการตอนที่แจ้ง · อาการเปลี่ยนเป็น${l.movedTo.status} ย้ายไปงานใหม่แล้ว` : fixDone(l) ? `อาการตอนที่แจ้ง · ซ่อมเสร็จแล้ว` : `อาการที่แจ้ง · ยังไม่ปิดงาน`;
   const byOpts = useMemo(() => [...new Set((logs||[]).map(l=>l.by).filter(Boolean))].sort(), [logs]);
   const months = useMemo(() => { if(!logs) return []; return [...new Set(logs.map(l=>l.date.slice(0,7)))].sort().reverse(); }, [logs]); // เรียงเดือนใหม่ → เก่า
+  const monthCount = useMemo(() => { const c = {}; (logs||[]).forEach(l => { const m = (l.date||"").slice(0,7); c[m] = (c[m]||0)+1; }); return c; }, [logs]);
   const view = useMemo(() => {
     if(!logs) return [];
     let a = logs;
@@ -2348,7 +2349,7 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
                 <span style={{color:t.dim, fontSize:13}}>ถึง</span>
                 <input type="date" value={histTo} onChange={e=>setHistTo(e.target.value)} style={histTo?t.selectOn:t.select} title="ถึงวันที่"/>
               </>)}
-              {histMode==="month" && <Pick t={t} value={mFilter} onChange={setMFilter} style={mFilter!=="all"?t.selectOn:t.select} options={[["all","ทุกเดือน","📅"], ...months.map(m=>[m, `${TH_M[+m.slice(5)-1]} ${+m.slice(0,4)+543}`])]}/>}
+              {histMode==="month" && <MonthPick t={t} value={mFilter} onChange={setMFilter} counts={monthCount} total={(logs||[]).length} today={todayISO()} on={mFilter!=="all"}/>}
 
               <div style={t.filterDiv} className="rb-hideM"/>
 
@@ -2611,7 +2612,7 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
                   <button onClick={()=>setDashMode("day")} className="tap" style={dashMode==="day"?t.dashTgOn:t.dashTg}>รายวัน</button>
                 </div>
                 {dashMode==="month"
-                  ? <Pick t={t} value={mFilter} onChange={setMFilter} style={t.select} options={[["all","ทุกเดือน","📅"], ...months.map(m=>[m, `${TH_M[+m.slice(5)-1]} ${+m.slice(0,4)+543}`])]}/>
+                  ? <MonthPick t={t} value={mFilter} onChange={setMFilter} counts={monthCount} total={(logs||[]).length} today={todayISO()} on={mFilter!=="all"}/>
                   : <input type="date" value={dayFilter} onChange={e=>setDayFilter(e.target.value)} style={t.select}/>
                 }
                 <button onClick={exportX} className="tap" style={t.exportBtn}><Emo e="⬇"/> ส่งออก Excel</button>
@@ -3886,11 +3887,59 @@ function usePopover() {
   return { open, setOpen, pos, place, ref };
 }
 const Chevron = ({ open }) => <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" style={{flex:"none", opacity:.6, transform:open?"rotate(180deg)":"none", transition:"transform .15s"}}><path d="M2.5 4.5L6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>;
+// เลือกเดือนแบบปฏิทินน่ารัก: เปลี่ยนปีด้วย ‹ › แล้วแตะเดือน (ไม่ต้องมีตัวกรองปีแยก)
+const TH_MS2 = ["ม.ค.","ก.พ.","มี.ค.","เม.ย.","พ.ค.","มิ.ย.","ก.ค.","ส.ค.","ก.ย.","ต.ค.","พ.ย.","ธ.ค."];
+const TH_MF = ["มกราคม","กุมภาพันธ์","มีนาคม","เมษายน","พฤษภาคม","มิถุนายน","กรกฎาคม","สิงหาคม","กันยายน","ตุลาคม","พฤศจิกายน","ธันวาคม"];
+function MonthPick({ t, value, onChange, counts, total, today, on }) {
+  const pp = usePopover();
+  const curY = +today.slice(0,4);
+  const years = [...new Set([curY, ...Object.keys(counts||{}).filter(Boolean).map(m=>+m.slice(0,4))])].filter(y=>y>2000).sort();
+  const selY = value!=="all" ? +value.slice(0,4) : curY;
+  const [yr, setYr] = useState(selY);
+  const yi = years.indexOf(yr);
+  const label = value==="all" ? "ทุกเดือน" : `${TH_MF[+value.slice(5)-1]}${+value.slice(0,4)!==curY ? " "+String(+value.slice(0,4)+543).slice(2) : ""}`;
+  const pick = (v) => { onChange(v); pp.setOpen(false); };
+  const C = "#3B82F6";
+  return (
+    <span ref={pp.ref} style={{position:"relative", display:"inline-block", minWidth:0, maxWidth:"100%"}} className="rb-pick">
+      <button type="button" className="tap" aria-haspopup="dialog" aria-expanded={pp.open}
+              onClick={() => { if (!pp.open) { pp.place(272); setYr(selY); } pp.setOpen(!pp.open); }}
+              style={{...(on?t.selectOn:t.select), width:"100%", display:"flex", alignItems:"center", gap:8, cursor:"pointer", fontFamily:"inherit"}}>
+        <Emo e="📅"/><span style={{flex:1, whiteSpace:"nowrap"}}>{label}</span><Chevron open={pp.open}/>
+      </button>
+      {pp.open && pp.pos && <div style={{...t.pickMenu, left:pp.pos.left, width:Math.max(272, pp.pos.width), padding:12, ...(pp.pos.up?{bottom:"calc(100% + 6px)"}:{top:"calc(100% + 6px)"})}}>
+        <button type="button" className="tap" onClick={()=>pick("all")} style={{width:"100%", display:"flex", alignItems:"center", gap:8, padding:"9px 12px", borderRadius:14, cursor:"pointer", fontFamily:"inherit", fontSize:14, fontWeight:700,
+                 border:`1.5px solid ${value==="all" ? hex(C,.45) : "transparent"}`, background: value==="all" ? hex(C,.12) : hex(C,.05), color: value==="all" ? "#1D4ED8" : "inherit"}}>
+          <span style={{fontSize:16}}>🌈</span><span style={{flex:1, textAlign:"left"}}>ทุกเดือน</span>
+          <span style={{fontSize:11.5, fontWeight:700, padding:"1px 8px", borderRadius:999, background:"#fff", color:C}}>{total}</span>
+        </button>
+        <div style={{display:"flex", alignItems:"center", justifyContent:"space-between", margin:"12px 2px 8px"}}>
+          <button type="button" className="tap" disabled={yi<=0} onClick={()=>setYr(years[yi-1])} aria-label="ปีก่อน" style={{...t.mpNav, opacity:yi<=0?.3:1}}>‹</button>
+          <span style={{fontWeight:800, fontSize:15}}>ปี {yr+543} {yr===curY && <span style={{fontSize:11, fontWeight:700, color:"#EC4899", background:"rgba(236,72,153,.1)", padding:"1px 7px", borderRadius:999, marginLeft:4}}>ปีนี้</span>}</span>
+          <button type="button" className="tap" disabled={yi>=years.length-1} onClick={()=>setYr(years[yi+1])} aria-label="ปีถัดไป" style={{...t.mpNav, opacity:yi>=years.length-1?.3:1}}>›</button>
+        </div>
+        <div style={{display:"grid", gridTemplateColumns:"repeat(3, minmax(0,1fr))", gap:6}}>
+          {TH_MS2.map((mn,i) => { const key = `${yr}-${String(i+1).padStart(2,"0")}`; const n = (counts||{})[key]||0; const sel = value===key; const now = key===today.slice(0,7); const future = key>today.slice(0,7);
+            return (
+            <button key={key} type="button" className="tap" disabled={!n && !now} onClick={()=>pick(key)} title={`${TH_MF[i]} ${yr+543} · ${n} รายการ`}
+                    style={{position:"relative", padding:"8px 4px 7px", borderRadius:14, cursor:(n||now)?"pointer":"default", fontFamily:"inherit", textAlign:"center",
+                            border:`1.5px solid ${sel ? C : now ? hex("#EC4899",.45) : "transparent"}`,
+                            background: sel ? `linear-gradient(135deg,#60A5FA,#2563EB)` : n ? hex(C,.07) : "transparent",
+                            color: sel ? "#fff" : (n||now) ? "inherit" : t.dimColor, opacity: (!n && !now) ? (future ? .35 : .5) : 1, boxShadow: sel ? "0 4px 10px rgba(37,99,235,.28)" : "none"}}>
+              <div style={{fontSize:14, fontWeight:700}}>{mn}</div>
+              <div style={{fontSize:10.5, marginTop:1, fontWeight:600, color: sel ? "rgba(255,255,255,.9)" : n ? C : t.dimColor}}>{n ? `${n} รายการ` : "—"}</div>
+              {now && !sel && <span style={{position:"absolute", top:-5, right:-3, fontSize:10}}>💗</span>}
+            </button>); })}
+        </div>
+      </div>}
+    </span>
+  );
+}
 // multi: เลือกได้หลายค่า เก็บเป็นข้อความคั่นด้วย "|" (ชื่อพื้นที่บางอันมี , อยู่แล้ว) · ตัวเลือกแรก (เช่น "all") = ล้างทั้งหมด · เมนูไม่ปิดเมื่อแตะ
-function Pick({ t, value, onChange, options, style, placeholder, title, minWidth, mono: isMono, multi, allLabel }) {
+function Pick({ t, value, onChange, options, style, placeholder, title, minWidth, mono: isMono, multi, allLabel, head }) {
   const pp = usePopover();
   const [q, setQ] = useState("");
-  const opts = options.map(o => Array.isArray(o) ? { v:o[0], l:o[1], ic:o[2], c:o[3] } : o);
+  const opts = options.map(o => Array.isArray(o) ? { v:o[0], l:o[1], ic:o[2], c:o[3], note:o[4] } : o);
   const allV = multi ? String(opts[0].v) : null;
   const sel = multi ? (String(value)===allV ? [] : String(value).split("|").filter(Boolean)) : null;
   const isOn = (v) => multi ? (String(v)===allV ? sel.length===0 : sel.includes(String(v))) : String(v) === String(value);
@@ -3939,13 +3988,16 @@ function Pick({ t, value, onChange, options, style, placeholder, title, minWidth
               {o.ic && <span style={{width:26, height:26, borderRadius:8, display:"flex", alignItems:"center", justifyContent:"center", fontSize:14, flexShrink:0, background:hex(c, .1)}}><Emo e={o.ic}/></span>}
               <span style={{flex:1, minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>{o.l}</span>
             </button>); })}</div>}
-          {!multi && shown.map(o => { const on = isOn(o.v); const box = multi && String(o.v)!==allV; return (
-            <button key={String(o.v)} type="button" role="option" aria-selected={on} className="tap" onClick={() => pick(o.v)} style={on ? t.pickOptOn : t.pickOpt}>
-              {box && <span aria-hidden="true" style={{width:18, height:18, borderRadius:6, flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center", fontSize:12, fontWeight:800, color:"#fff", border:on?"none":`1.5px solid ${t.dimColor}88`, background:on?"#2563EB":"transparent"}}>{on?"✓":""}</span>}
-              {o.ic && <Emo e={o.ic}/>}
-              <span style={{flex:1, minWidth:0, fontFamily:isMono?t.monoFont:"inherit"}}>{o.l}</span>
-              {on && !box && <span style={t.roleOptCheck}>✓</span>}
-            </button>); })}
+          {!multi && head && <div style={{fontSize:12, fontWeight:700, color:t.dimColor, padding:"4px 8px 8px"}}>{head}</div>}
+          {!multi && <div style={{display:"grid", gap:2}}>{shown.map(o => { const on = isOn(o.v); const c = o.c || "#2563EB"; return (
+            <button key={String(o.v)} type="button" role="option" aria-selected={on} className="tap" onClick={() => pick(o.v)}
+                    style={{display:"flex", alignItems:"center", gap:9, width:"100%", textAlign:"left", padding:"8px 10px", borderRadius:10, cursor:"pointer", fontFamily:"inherit", fontSize:14, color:"inherit",
+                            border:"1px solid transparent", background: on ? hex(c,.1) : "transparent", fontWeight: on ? 700 : 400}}>
+              {o.ic && <span style={{width:26, height:26, borderRadius:8, display:"flex", alignItems:"center", justifyContent:"center", fontSize:14, flexShrink:0, background:hex(c,.1)}}><Emo e={o.ic}/></span>}
+              <span style={{flex:1, minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", fontFamily:isMono?t.monoFont:"inherit", color: on ? c : "inherit"}}>{o.l}</span>
+              {o.note != null && <span style={{fontSize:11.5, fontWeight:600, color: on ? c : t.dimColor, background: on ? hex(c,.12) : (t.surfColor==="#FFFFFF"?"#F4F1E8":"rgba(127,127,127,.12)"), padding:"1px 8px", borderRadius:999}}>{o.note}</span>}
+              {on && <span style={{color:c, fontWeight:800, fontSize:13}}>✓</span>}
+            </button>); })}</div>}
 
           {!shown.length && <div style={{padding:"12px", color:t.dimColor, fontSize:13, textAlign:"center"}}>ไม่พบ</div>}
         </div>
@@ -4480,6 +4532,7 @@ function mk(dark){
     rememberIco:{width:32, height:32, borderRadius:11, display:"flex", alignItems:"center", justifyContent:"center", fontSize:15, flexShrink:0},
     rememberSw:{width:36, height:20, borderRadius:999, flexShrink:0, position:"relative", transition:"background .15s"},
     rememberKnob:{position:"absolute", top:2, left:2, width:16, height:16, borderRadius:999, background:"#fff", boxShadow:"0 1px 3px rgba(0,0,0,.25)", transition:"transform .15s"},
+    mpNav:{width:30, height:30, borderRadius:999, border:"none", background:"rgba(59,130,246,.1)", color:"#2563EB", fontSize:17, fontWeight:800, cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", padding:0},
     srOnly:{position:"absolute", opacity:0, width:1, height:1, margin:0, pointerEvents:"none"},
     rememberWarn:{display:"flex", alignItems:"flex-start", gap:8, marginTop:10, fontSize:12.5, lineHeight:1.5, color:dark?"#F9A8D4":"#9D174D", background:dark?"rgba(236,72,153,.12)":"#FFF1F7", border:`1px dashed ${dark?"rgba(236,72,153,.4)":"#F9C2DA"}`, borderRadius:14, padding:"8px 12px"},
     hoRow:{flex:"1 1 200px", minWidth:0, padding:"12px 14px", borderRadius:14, border:`1px solid ${border}`, background:surf2},
