@@ -1395,6 +1395,15 @@ function App() {
     setToast("✏️ แก้ไขบันทึกแล้ว"); setTimeout(()=>setToast(""),2400);
   };
   // คลิกจากแดชบอร์ด → เปิดหน้าประวัติพร้อมกรองให้เลย
+  // จากบันทึกล่าสุด → เปิดหน้าประวัติของวันนั้น ไฮไลต์แถวที่บันทึก และเปิดรายละเอียดให้เลย
+  const [hlId, setHlId] = useState(null);
+  const openInHistory = (l) => {
+    setSFilter("all"); setFFilter(isVendor ? "open" : "all"); setZFilter("all"); setByFilter("all"); setCamQ("");
+    setHistMode("day"); setHistDay(l.date); setPage(1); setNav("history");
+    setHlId(l.id); setDetailBox(l);
+    setTimeout(() => { try { const el = document.querySelector(`[data-logid="${l.id}"]`); if (el) el.scrollIntoView({ block:"center", behavior:"smooth" }); } catch(e){} }, 250);
+    setTimeout(() => setHlId(null), 4000);
+  };
   const drillTo = ({ status="all", fix="all", zone="all", cam="", now=false }={}) => {
     setSFilter(status); setFFilter(fix); setZFilter(zone); setByFilter("all");
     if (now) { setHistMode("month"); setMFilter("all"); } // งานค้าง "ตอนนี้" ต้องดูทุกเดือน
@@ -2310,12 +2319,13 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
                 <div style={{display:"flex", flexDirection:"column", gap:10, overflowY:"auto", maxHeight:640}}>
                   {logs.length===0 && <div style={t.miniEmpty}><div style={{fontSize:30, marginBottom:8}}><Emo e="📋"/></div>ยังไม่มีบันทึก<br/><span style={{fontSize:12}}>เริ่มบันทึกเหตุการณ์แรกได้เลย</span></div>}
                   {logs.slice(0,8).map(l=>(
-                    <div key={l.id} style={t.miniLog}>
+                    <div key={l.id} style={{...t.miniLog, cursor:"pointer"}} className="tap" role="button" tabIndex={0} title="ดูในหน้าประวัติ"
+                         onClick={()=>openInHistory(l)} onKeyDown={e=>{ if (e.key==="Enter") openInHistory(l); }}>
                       <div style={{...t.miniBar, background:stOf(l.status).dot}}/>
                       <div style={{flex:1, minWidth:0}}>
                         <div style={{display:"flex", justifyContent:"space-between", gap:8}}>
                           <span style={t.miniCam}>{l.cam||"เหตุการณ์ปกติ"}</span>
-                          <span style={t.miniDate}>{fmtTH(l.date)}</span>
+                          <span style={t.miniDate}>{fmtTH(l.date)} <span style={{opacity:.5}}>›</span></span>
                         </div>
                         <div style={t.miniMeta}><Emo e={stOf(l.status).emoji}/> {l.status}{l.zone?` · ${l.zone}`:""}{l.area?` · ${l.area}`:""}</div>
                       </div>
@@ -2426,7 +2436,7 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
                 {pageRows.map(l=>{
                   const before = imgOf(l), after = imgFixOf(l), f = normFix(l.fix);
                   return (
-                    <div key={l.id} style={{...t.jobCard, ...(jobMode && jobSel.includes(l.id) ? t.jobCardOn : {})}}
+                    <div key={l.id} data-logid={l.id} style={{...t.jobCard, ...(jobMode && jobSel.includes(l.id) ? t.jobCardOn : {}), ...(hlId===l.id ? t.rowHl : {})}}
                          onClick={()=>{ const pick = jobMode && needsFix(l.status) && !fixDone(l); pick ? toggleJob(l.id) : setDetailBox(l); }}>
                       <div style={t.jobTop}>
                         <span style={{display:"flex", alignItems:"center", gap:9}}>
@@ -2494,7 +2504,7 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
                 </tr></thead>
                 <tbody>
                   {pageRows.map(l=>(
-                    <tr key={l.id} style={{...t.tr, cursor:"pointer", ...(jobMode && jobSel.includes(l.id) ? t.rowSel : {})}}
+                    <tr key={l.id} data-logid={l.id} style={{...t.tr, cursor:"pointer", ...(jobMode && jobSel.includes(l.id) ? t.rowSel : {}), ...(hlId===l.id ? t.rowHl : {})}}
                         onClick={()=>setDetailBox(l)} title="กดเพื่อดูรายละเอียด">
                       {jobMode && <td style={t.td} onClick={e=>e.stopPropagation()}>
                         {needsFix(l.status) && !fixDone(l)
@@ -4533,6 +4543,7 @@ function mk(dark){
     rememberSw:{width:36, height:20, borderRadius:999, flexShrink:0, position:"relative", transition:"background .15s"},
     rememberKnob:{position:"absolute", top:2, left:2, width:16, height:16, borderRadius:999, background:"#fff", boxShadow:"0 1px 3px rgba(0,0,0,.25)", transition:"transform .15s"},
     mpNav:{width:30, height:30, borderRadius:999, border:"none", background:"rgba(59,130,246,.1)", color:"#2563EB", fontSize:17, fontWeight:800, cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", padding:0},
+    rowHl:{background:"rgba(250,204,21,.18)", boxShadow:"inset 4px 0 0 #F59E0B", transition:"background .6s"},
     srOnly:{position:"absolute", opacity:0, width:1, height:1, margin:0, pointerEvents:"none"},
     rememberWarn:{display:"flex", alignItems:"flex-start", gap:8, marginTop:10, fontSize:12.5, lineHeight:1.5, color:dark?"#F9A8D4":"#9D174D", background:dark?"rgba(236,72,153,.12)":"#FFF1F7", border:`1px dashed ${dark?"rgba(236,72,153,.4)":"#F9C2DA"}`, borderRadius:14, padding:"8px 12px"},
     hoRow:{flex:"1 1 200px", minWidth:0, padding:"12px 14px", borderRadius:14, border:`1px solid ${border}`, background:surf2},
