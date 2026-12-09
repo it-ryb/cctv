@@ -4177,48 +4177,58 @@ function DateStepper({ t, mode, value, onChange, monthCounts, dayCounts, total, 
   const arrow = (to, dir) => (
     <button type="button" className="tap" disabled={!to} onClick={()=>to && onChange(to)} aria-label={dir<0 ? (mode==="month"?"เดือนก่อน":"วันก่อน") : (mode==="month"?"เดือนถัดไป":"วันถัดไป")}
             style={{...t.stArrow, opacity: to ? 1 : .3, cursor: to ? "pointer" : "default"}}>{dir<0 ? "‹" : "›"}</button>);
-  const chip = (lb, v, on) => <button key={lb} type="button" className="tap" onClick={()=>pick(v)} style={{...t.stChip, ...(on ? t.stChipOn : {})}}>{lb}</button>;
+  // สไตล์พาสเทลชมพู-ม่วง: ปุ่มลัดเป็นแถบสลับ · ช่องเดือนนุ่ม ๆ · เลือกแล้วไล่สีม่วง-ชมพู
+  const P = "#8B5CF6", PK = "#EC4899";
+  const seg = (items) => (
+    <div style={t.stSeg}>
+      {items.map(([lb, v, on]) => <button key={lb} type="button" className="tap" onClick={()=>pick(v)} style={{...t.stSegBtn, ...(on ? t.stSegOn : {})}}>{on && <Emo e="💗"/>} {lb}</button>)}
+    </div>);
+  const tile = (sel, now, has, extra) => ({
+    position:"relative", fontFamily:"inherit", padding:0, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:1,
+    border: now && !sel ? `1.5px solid ${hex(PK,.5)}` : "1.5px solid transparent",
+    background: sel ? "linear-gradient(145deg,#C4B5FD,#F9A8D4)" : has ? hex(P,.07) : "transparent",
+    boxShadow: sel ? "0 6px 14px rgba(236,72,153,.28)" : "none",
+    color: sel ? "#fff" : has ? t.textColor : t.dimColor, transition:"transform .12s", ...extra });
+  const foot = (txt, cnt) => (
+    <div style={t.stFoot}>
+      <span style={{display:"inline-flex", alignItems:"center", gap:6, minWidth:0}}><Emo e="✨"/><b style={{whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis"}}>{txt}</b></span>
+      <span style={{fontSize:12, fontWeight:700, color:P, background:"#fff", padding:"2px 10px", borderRadius:999, whiteSpace:"nowrap"}}>{cnt} รายการ</span>
+    </div>);
   return (
     <span ref={pp.ref} style={{position:"relative", display:"inline-flex", minWidth:0, maxWidth:"100%"}} className="rb-pick rb-stepper">
-      <span style={{...t.stWrap, ...(pp.open ? {borderColor:C, boxShadow:`0 0 0 3px ${hex(C,.15)}`} : {})}}>
+      <span style={{...t.stWrap, ...(pp.open ? {borderColor:"#A78BFA", boxShadow:"0 0 0 3px rgba(167,139,250,.2)"} : {})}}>
         {arrow(prev,-1)}
         <button type="button" className="tap" onClick={openPop} aria-haspopup="dialog" aria-expanded={pp.open} style={t.stMid}>
           <Emo e={isAll ? "🌈" : "📅"}/>
           <span style={{whiteSpace:"nowrap", fontWeight:700}}>{label}</span>
           {sub && <span style={t.stSub}>{sub}</span>}
-          <span style={{...t.stN, background: n ? hex(C,.14) : "rgba(127,127,127,.12)", color: n ? "#1D4ED8" : t.dimColor}}>{n}</span>
+          <span style={{...t.stN, background: n ? "rgba(139,92,246,.14)" : "rgba(127,127,127,.12)", color: n ? "#7C3AED" : t.dimColor}}>{n}</span>
         </button>
         {arrow(next, 1)}
       </span>
-      {pp.open && pp.pos && <div style={{...t.pickMenu, left:pp.pos.left, width:Math.max(292, pp.pos.width||0), maxWidth:"calc(100vw - 32px)", padding:12, ...(pp.pos.up?{bottom:"calc(100% + 6px)"}:{top:"calc(100% + 6px)"})}}>
+      {pp.open && pp.pos && <div style={{...t.pickMenu, left:pp.pos.left, width:Math.max(300, pp.pos.width||0), maxWidth:"calc(100vw - 32px)", padding:14, borderRadius:20, ...(pp.pos.up?{bottom:"calc(100% + 6px)"}:{top:"calc(100% + 6px)"})}}>
         {mode==="month" ? <>
-          <div style={{display:"flex", gap:6}}>
-            {chip("เดือนนี้", curM, value===curM)}{chip("เดือนก่อน", ymAdd(curM,-1), value===ymAdd(curM,-1))}{chip("ทั้งหมด", "all", isAll)}
-          </div>
+          {seg([["เดือนนี้", curM, value===curM], ["เดือนก่อน", ymAdd(curM,-1), value===ymAdd(curM,-1)], ["ทั้งหมด", "all", isAll]])}
           <div style={t.stNav}>
             <button type="button" className="tap" onClick={()=>setView(view-1)} style={t.mpNav} aria-label="ปีก่อน">‹</button>
-            <b style={{fontSize:15}}>ปี {view+543}</b>
+            <b style={{fontSize:16}}>ปี {view+543}</b>
             <button type="button" className="tap" disabled={view>=+today.slice(0,4)} onClick={()=>setView(view+1)} style={{...t.mpNav, opacity: view>=+today.slice(0,4) ? .3 : 1}} aria-label="ปีถัดไป">›</button>
           </div>
-          <div style={{display:"grid", gridTemplateColumns:"repeat(4, minmax(0,1fr))", gap:6}}>
-            {TH_MS2.map((mn,i) => { const key = `${view}-${String(i+1).padStart(2,"0")}`; const c = monthCounts[key]||0; const sel = key===value; const fut = key>curM; return (
-              <button key={key} type="button" className="tap" disabled={fut} onClick={()=>pick(key)} title={`${TH_MF[i]} ${view+543} · ${c} รายการ`}
-                      style={{position:"relative", padding:"9px 0 8px", borderRadius:14, fontFamily:"inherit", fontSize:13.5, fontWeight:700, cursor: fut ? "default" : "pointer",
-                              border:`2px solid ${sel ? "#2563EB" : key===curM ? hex("#EC4899",.5) : "transparent"}`,
-                              background: sel ? "linear-gradient(135deg,#60A5FA,#2563EB)" : c ? MON_TINT[i] : "transparent",
-                              color: sel ? "#fff" : c ? "#1F2937" : t.dimColor, opacity: fut ? .3 : 1}}>
-                {mn}
-                <span style={{display:"block", height:5, marginTop:3}}>{c>0 && <i style={{display:"inline-block", width:5, height:5, borderRadius:9, background: sel ? "#fff" : C}}/>}</span>
-                {key===curM && !sel && <span style={{position:"absolute", top:-6, right:-3, fontSize:10}}><Emo e="💗"/></span>}
+          <div style={{display:"grid", gridTemplateColumns:"repeat(4, minmax(0,1fr))", gap:8}}>
+            {TH_MS2.map((mn,i) => { const key = `${view}-${String(i+1).padStart(2,"0")}`; const c = monthCounts[key]||0; const sel = key===value; const fut = key>curM; const now = key===curM; const off = fut || (!c && !now); return (
+              <button key={key} type="button" className="tap" disabled={off} onClick={()=>pick(key)} title={`${TH_MF[i]} ${view+543} · ${c} รายการ`}
+                      style={tile(sel, now, c>0, {height:52, borderRadius:16, cursor: off ? "default" : "pointer", opacity: fut ? .3 : off ? .5 : 1})}>
+                <span style={{fontSize:14, fontWeight: sel ? 800 : 600}}>{mn}</span>
+                <span style={{fontSize:11, fontWeight:600, height:13, color: sel ? "#fff" : "#A78BFA"}}>{c || ""}</span>
+                {now && <span style={{position:"absolute", top:3, right:6, fontSize:9, color:PK}}>♡</span>}
               </button>); })}
           </div>
+          {!isAll && foot(`${TH_MF[+value.slice(5)-1]} ${+value.slice(0,4)+543}`, monthCounts[value]||0)}
         </> : <>
-          <div style={{display:"flex", gap:6}}>
-            {chip("วันนี้", today, value===today)}{chip("เมื่อวาน", dAdd(today,-1), value===dAdd(today,-1))}
-          </div>
+          {seg([["วันนี้", today, value===today], ["เมื่อวาน", dAdd(today,-1), value===dAdd(today,-1)]])}
           <div style={t.stNav}>
             <button type="button" className="tap" onClick={()=>setView(ymAdd(view,-1))} style={t.mpNav} aria-label="เดือนก่อน">‹</button>
-            <b style={{fontSize:15}}>{TH_MF[+view.slice(5)-1]} {+view.slice(0,4)+543}</b>
+            <b style={{fontSize:16}}>{TH_MF[+view.slice(5)-1]} {+view.slice(0,4)+543}</b>
             <button type="button" className="tap" disabled={view>=curM} onClick={()=>setView(ymAdd(view,1))} style={{...t.mpNav, opacity: view>=curM ? .3 : 1}} aria-label="เดือนถัดไป">›</button>
           </div>
           <div style={{display:"grid", gridTemplateColumns:"repeat(7, minmax(0,1fr))", gap:3, textAlign:"center"}}>
@@ -4227,11 +4237,12 @@ function DateStepper({ t, mode, value, onChange, monthCounts, dayCounts, total, 
               for (let i=0;i<first.getDay();i++) cells.push(<span key={"b"+i}/>);
               for (let dd=1; dd<=days; dd++) { const iso = `${view}-${String(dd).padStart(2,"0")}`; const c = dayCounts[iso]||0; const sel = iso===value; const fut = iso>today; const td = iso===today;
                 cells.push(<button key={iso} type="button" className="tap" disabled={fut} onClick={()=>pick(iso)} title={`${c} รายการ`}
-                  style={{height:34, borderRadius:10, border:`1.5px solid ${td && !sel ? hex("#EC4899",.5) : "transparent"}`, fontFamily:"inherit", fontSize:13, fontWeight: c ? 700 : 500, cursor: fut ? "default" : "pointer", padding:0,
-                          background: sel ? "linear-gradient(135deg,#60A5FA,#2563EB)" : c ? hex(C,.08) : "transparent", color: sel ? "#fff" : fut ? t.dimColor : "inherit", opacity: fut ? .35 : 1, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:1}}>
-                  {dd}<i style={{width:4, height:4, borderRadius:9, background: c ? (sel ? "#fff" : C) : "transparent"}}/></button>); }
+                  style={tile(sel, td, c>0, {height:36, borderRadius:12, fontSize:13, fontWeight: sel ? 800 : c ? 700 : 500, cursor: fut ? "default" : "pointer", opacity: fut ? .3 : 1})}>
+                  {dd}<i style={{width:4, height:4, borderRadius:9, background: c ? (sel ? "#fff" : "#A78BFA") : "transparent"}}/>
+                  {td && <span style={{position:"absolute", top:1, right:3, fontSize:8, color:PK}}>♡</span>}</button>); }
               return cells; })()}
           </div>
+          {foot((() => { const d = new Date((value||today)+"T00:00:00"); return `${TH_DW[d.getDay()]} ${d.getDate()} ${TH_MF[d.getMonth()]} ${d.getFullYear()+543}`; })(), dayCounts[value||today]||0)}
         </>}
       </div>}
     </span>
@@ -4855,14 +4866,19 @@ function mk(dark){
     rememberIco:{width:32, height:32, borderRadius:11, display:"flex", alignItems:"center", justifyContent:"center", fontSize:15, flexShrink:0},
     rememberSw:{width:36, height:20, borderRadius:999, flexShrink:0, position:"relative", transition:"background .15s"},
     rememberKnob:{position:"absolute", top:2, left:2, width:16, height:16, borderRadius:999, background:"#fff", boxShadow:"0 1px 3px rgba(0,0,0,.25)", transition:"transform .15s"},
-    stWrap:{display:"inline-flex", alignItems:"stretch", borderRadius:999, border:`1.5px solid ${dark?"rgba(96,165,250,.45)":"#BFD7FB"}`, background:dark?"rgba(59,130,246,.08)":"linear-gradient(135deg,#EEF5FF,#F6F1FF)", overflow:"hidden", maxWidth:"100%", transition:"box-shadow .15s"},
-    stArrow:{width:36, border:"none", background:"transparent", color:"#2563EB", fontSize:19, fontWeight:800, fontFamily:"inherit", display:"flex", alignItems:"center", justifyContent:"center", padding:0, flexShrink:0},
-    stMid:{display:"inline-flex", alignItems:"center", gap:7, padding:"8px 12px", border:"none", borderLeft:`1px solid ${dark?"rgba(96,165,250,.25)":"#D6E5FB"}`, borderRight:`1px solid ${dark?"rgba(96,165,250,.25)":"#D6E5FB"}`, background:dark?"rgba(255,255,255,.04)":"#fff", color:dark?"#BFDBFE":"#1D4ED8", fontFamily:"inherit", fontSize:13.5, cursor:"pointer", minWidth:0},
+    stWrap:{display:"inline-flex", alignItems:"stretch", borderRadius:999, border:`1.5px solid ${dark?"rgba(167,139,250,.45)":"#D9CCFB"}`, background:dark?"rgba(139,92,246,.1)":"linear-gradient(135deg,#F4EFFF,#FFF0F7)", overflow:"hidden", maxWidth:"100%", transition:"box-shadow .15s"},
+    stArrow:{width:36, border:"none", background:"transparent", color:"#8B5CF6", fontSize:19, fontWeight:800, fontFamily:"inherit", display:"flex", alignItems:"center", justifyContent:"center", padding:0, flexShrink:0},
+    stMid:{display:"inline-flex", alignItems:"center", gap:7, padding:"8px 12px", border:"none", borderLeft:`1px solid ${dark?"rgba(167,139,250,.25)":"#EAE2FD"}`, borderRight:`1px solid ${dark?"rgba(167,139,250,.25)":"#EAE2FD"}`, background:dark?"rgba(255,255,255,.04)":"#fff", color:dark?"#DDD6FE":"#6D28D9", fontFamily:"inherit", fontSize:13.5, cursor:"pointer", minWidth:0},
     stSub:{fontSize:10.5, fontWeight:700, color:"#DB2777", background:"rgba(236,72,153,.12)", padding:"1px 7px", borderRadius:999, whiteSpace:"nowrap"},
     stN:{fontSize:11.5, fontWeight:700, padding:"1px 8px", borderRadius:999},
-    stNav:{display:"flex", alignItems:"center", justifyContent:"space-between", margin:"12px 2px 10px"},
-    stChip:{flex:1, padding:"8px 0", borderRadius:12, border:"none", background:dark?"rgba(255,255,255,.06)":"#F3F5FA", color:text, fontFamily:"inherit", fontSize:13, fontWeight:700, cursor:"pointer"},
-    stChipOn:{background:"linear-gradient(135deg,#FBCFE8,#C4B5FD)", color:"#5B21B6"},
+    stSeg:{display:"flex", padding:3, borderRadius:999, background:dark?"rgba(139,92,246,.12)":"#F4F1FA"},
+    stSegBtn:{flex:1, display:"inline-flex", alignItems:"center", justifyContent:"center", gap:4, padding:"7px 0", borderRadius:999, border:"none", background:"transparent", color:dark?"#C4B5FD":"#6B6480", fontFamily:"inherit", fontSize:13, fontWeight:600, cursor:"pointer"},
+    stSegOn:{background:dark?"rgba(255,255,255,.12)":"#fff", color:"#7C3AED", fontWeight:700, boxShadow:"0 2px 8px rgba(124,58,237,.16)"},
+    stFoot:{display:"flex", alignItems:"center", justifyContent:"space-between", gap:8, marginTop:12, padding:"9px 12px", borderRadius:14, fontSize:13, color:dark?"#E9D5FF":"#5B21B6", background:dark?"rgba(139,92,246,.14)":"linear-gradient(135deg,#F3EEFF,#FFEEF6)"},
+    stNav:{display:"flex", alignItems:"center", justifyContent:"space-between", margin:"14px 0 10px"},
+    stChip:{flex:1, display:"inline-flex", alignItems:"center", justifyContent:"center", gap:5, padding:"8px 0", borderRadius:999, border:"none", background:dark?"rgba(255,255,255,.06)":"#F3F5FA", color:text, fontFamily:"inherit", fontSize:13, fontWeight:700, cursor:"pointer"},
+    stChipOn:{background:"linear-gradient(135deg,#FBCFE8,#C4B5FD)", color:"#5B21B6", boxShadow:"0 4px 10px rgba(168,85,247,.22)"},
+    stTitle:{display:"inline-flex", alignItems:"center", gap:6, fontSize:14.5, fontWeight:800, padding:"5px 13px", borderRadius:999, background:dark?"rgba(255,255,255,.06)":"linear-gradient(135deg,#EEF5FF,#F7F0FF)"},
     mpNav:{width:30, height:30, borderRadius:999, border:"none", background:"rgba(59,130,246,.1)", color:"#2563EB", fontSize:17, fontWeight:800, cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", padding:0},
     rowHl:{background:"rgba(250,204,21,.18)", boxShadow:"inset 4px 0 0 #F59E0B", transition:"background .6s"},
     gHead:{display:"flex", alignItems:"center", gap:12, padding:"18px 22px 12px", background:dark?"linear-gradient(135deg,#1E3355,#2E2552)":"linear-gradient(135deg,#E8F2FF,#F3EEFF 60%,#FFEFF6)"},
@@ -4985,6 +5001,7 @@ function mk(dark){
     monoFont:mono,
     dimColor:dim,
     surfColor:surf,
+    textColor:text,
     maCard:{background:surf, border:`1px solid ${border}`, borderRadius:20, padding:"20px 22px", marginBottom:18, boxShadow:dark?"none":"0 2px 10px rgba(60,48,20,.05)"},
     maHead:{display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:12, flexWrap:"wrap", marginBottom:14},
     maSub:{fontSize:12.5, color:dim, marginTop:-6},
