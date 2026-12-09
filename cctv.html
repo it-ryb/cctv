@@ -1001,7 +1001,7 @@ function App() {
     }
     else if (mFilter!=="all") a = a.filter(l=>l.date.startsWith(mFilter));
     if (zFilter!=="all") a = a.filter(l=>l.zone===zFilter);
-    if (sFilter!=="all") a = a.filter(l=>l.status===sFilter);
+    if (sFilter!=="all") { const ss = new Set(sFilter.split(",")); a = a.filter(l=>ss.has(l.status)); } // เลือกได้หลายอาการ (คั่นด้วย ,)
     if (byFilter!=="all") a = a.filter(l=>l.by===byFilter);
     if (camQ.trim()) a = a.filter(l=>(l.cam||"").toLowerCase().includes(camQ.trim().toLowerCase()));
     if (isVendor) a = a.filter(l=>needsFix(l.status)); // ผู้รับเหมาเห็นเฉพาะรายการที่ต้องซ่อม
@@ -2326,7 +2326,7 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
 
               <div style={t.filterDiv} className="rb-hideM"/>
 
-              <Pick t={t} value={sFilter} onChange={setSFilter} style={sFilter!=="all"?t.selectOn:t.select} options={[["all","ทุกอาการที่แจ้ง"], ...["กล้องดับ","ภาพผิดปกติ","ปรับมุมกล้อง","ถอดกล้อง","กล้องสกปรก","เหตุการณ์อื่น","ปกติ"].map(k=>[k,k,stOf(k).emoji])]}/>
+              <Pick t={t} multi allLabel="อาการ" minWidth={260} value={sFilter} onChange={setSFilter} style={sFilter!=="all"?t.selectOn:t.select} options={[["all","ทุกอาการที่แจ้ง"], ...["กล้องดับ","ภาพผิดปกติ","ปรับมุมกล้อง","ถอดกล้อง","กล้องสกปรก","เหตุการณ์อื่น","ปกติ"].map(k=>[k,k,stOf(k).emoji,stOf(k).dot])]}/>
               <Pick t={t} value={fFilter} onChange={setFFilter} style={fFilter!=="all"?t.selectOn:t.select}
                     options={[...(fFilter.startsWith("b:") ? [[fFilter, `ค้างตอนนี้: ${OPEN_SHORT[fFilter.slice(2)]||fFilter.slice(2)}`, stOf(fFilter.slice(2)).emoji]] : []), ["all","ทุกงานซ่อม"],["open","ยังไม่เสร็จ","⏳"],["wait_repair","รอซ่อม","🔧"],["wait_install","รอติดตั้งกลับ","🔌"],["wait_clean","รอทำความสะอาด","🧽"],["doing","กำลังดำเนินการ","🔵"],["done","เสร็จแล้ว","✅"]]}/>
               <Pick t={t} value={zFilter} onChange={setZFilter} style={zFilter!=="all"?t.selectOn:t.select} options={[["all","ทุกพื้นที่"], ...ZONES.map(z=>[z,z,ZONE_EMOJI[z]])]}/>
@@ -3825,21 +3825,38 @@ function usePopover() {
   return { open, setOpen, pos, place, ref };
 }
 const Chevron = ({ open }) => <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" style={{flex:"none", opacity:.6, transform:open?"rotate(180deg)":"none", transition:"transform .15s"}}><path d="M2.5 4.5L6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>;
-function Pick({ t, value, onChange, options, style, placeholder, title, minWidth, mono: isMono }) {
+// multi: เลือกได้หลายค่า เก็บเป็นข้อความคั่นด้วย "," · ตัวเลือกแรก (เช่น "all") = ล้างทั้งหมด · เมนูไม่ปิดเมื่อแตะ
+function Pick({ t, value, onChange, options, style, placeholder, title, minWidth, mono: isMono, multi, allLabel }) {
   const pp = usePopover();
   const [q, setQ] = useState("");
-  const opts = options.map(o => Array.isArray(o) ? { v:o[0], l:o[1], ic:o[2] } : o);
-  const cur = opts.find(o => String(o.v) === String(value));
+  const opts = options.map(o => Array.isArray(o) ? { v:o[0], l:o[1], ic:o[2], c:o[3] } : o);
+  const allV = multi ? String(opts[0].v) : null;
+  const sel = multi ? (String(value)===allV ? [] : String(value).split(",").filter(Boolean)) : null;
+  const isOn = (v) => multi ? (String(v)===allV ? sel.length===0 : sel.includes(String(v))) : String(v) === String(value);
+  const cur = multi
+    ? (sel.length===0 ? opts[0] : sel.length===1 ? opts.find(o=>String(o.v)===sel[0]) : { v:value, l:`${opts.find(o=>String(o.v)===sel[0])?.l||sel[0]} +${sel.length-1}`, ic:opts.find(o=>String(o.v)===sel[0])?.ic })
+    : opts.find(o => String(o.v) === String(value));
   const searchable = opts.length > 20;
   const shown = searchable && q ? opts.filter(o => String(o.l).toLowerCase().includes(q.toLowerCase())) : opts;
-  const pick = (v) => { pp.setOpen(false); setQ(""); if (String(v) !== String(value)) onChange(v); };
+  const pick = (v) => {
+    if (multi) {
+      if (String(v)===allV) { onChange(allV); return; }
+      const nx = sel.includes(String(v)) ? sel.filter(x=>x!==String(v)) : [...sel, String(v)];
+      const ordered = opts.map(o=>String(o.v)).filter(x=>nx.includes(x));   // เรียงตามลำดับในเมนู
+      onChange(ordered.length ? ordered.join(",") : allV); return;
+    }
+    pp.setOpen(false); setQ(""); if (String(v) !== String(value)) onChange(v);
+  };
   return (
     <span ref={pp.ref} style={{position:"relative", display:"inline-block", width:(style&&style.width)||undefined, flex:(style&&style.flex)||undefined, minWidth:0, maxWidth:"100%"}} className="rb-pick">
       <button type="button" title={title} aria-haspopup="listbox" aria-expanded={pp.open} className="tap"
               onClick={() => { if (!pp.open) pp.place(minWidth || 200); pp.setOpen(!pp.open); }}
               style={{...style, width:"100%", display:"flex", alignItems:"center", gap:8, textAlign:"left", cursor:"pointer", fontFamily:isMono&&cur?t.monoFont:"inherit"}}>
-        {cur && cur.ic && <Emo e={cur.ic}/>}
-        <span style={{flex:1, minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", opacity:cur?1:.55}}>{cur ? cur.l : (placeholder||"เลือก")}</span>
+        {multi && sel.length>1
+          ? <><span style={{display:"flex", flexShrink:0}}>{sel.slice(0,3).map((v,i) => { const o = opts.find(x=>String(x.v)===v); return <span key={v} style={{width:22, height:22, borderRadius:999, display:"flex", alignItems:"center", justifyContent:"center", fontSize:12, marginLeft:i?-7:0, background:t.surfColor||"#fff", border:`1.5px solid ${o&&o.c?o.c:"#94A3B8"}`}}>{o&&o.ic && <Emo e={o.ic}/>}</span>; })}</span>
+             <span style={{flex:1, minWidth:0, whiteSpace:"nowrap"}}>{sel.length} {allLabel||"รายการ"}</span></>
+          : <>{cur && cur.ic && <Emo e={cur.ic}/>}
+             <span style={{flex:1, minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", opacity:cur?1:.55}}>{cur ? cur.l : (placeholder||"เลือก")}</span></>}
         <Chevron open={pp.open}/>
       </button>
       <select value={value} onChange={e => onChange(e.target.value)} style={{display:"none"}} aria-hidden="true" tabIndex={-1}>
@@ -3849,12 +3866,27 @@ function Pick({ t, value, onChange, options, style, placeholder, title, minWidth
       {pp.open && pp.pos && <div role="listbox" style={{...t.pickMenu, left:pp.pos.left, width:pp.pos.width, ...(pp.pos.up?{bottom:"calc(100% + 6px)"}:{top:"calc(100% + 6px)"})}}>
         {searchable && <input autoFocus value={q} onChange={e=>setQ(e.target.value)} placeholder="พิมพ์เพื่อค้นหา" style={t.pickSearch}/>}
         <div style={{maxHeight:pp.pos.maxH, overflowY:"auto"}}>
-          {shown.map(o => { const on = String(o.v) === String(value); return (
+          {multi && <div style={{display:"flex", alignItems:"center", justifyContent:"space-between", gap:8, padding:"6px 8px 10px"}}>
+            <span style={{fontSize:13, fontWeight:700}}>เลือก{allLabel||"รายการ"} <span style={{fontWeight:500, color:t.dimColor, fontSize:12}}>· เลือกได้หลายอัน</span></span>
+            <button type="button" className="tap" onClick={()=>pick(allV)} disabled={!sel.length} style={{border:"none", background:"transparent", fontFamily:"inherit", fontSize:12.5, fontWeight:700, color:sel.length?"#DC2626":t.dimColor, cursor:sel.length?"pointer":"default", opacity:sel.length?1:.5, padding:"2px 4px"}}>ล้าง</button>
+          </div>}
+          {multi && <div style={{display:"grid", gap:4}}>{shown.filter(o=>String(o.v)!==allV).map(o => { const on = isOn(o.v); const c = o.c || "#2563EB"; return (
+            <button key={String(o.v)} type="button" role="option" aria-selected={on} className="tap" onClick={() => pick(o.v)}
+                    style={{display:"flex", alignItems:"center", gap:10, width:"100%", textAlign:"left", padding:"8px 10px", borderRadius:12, cursor:"pointer", fontFamily:"inherit", fontSize:14, color:"inherit",
+                            border:`1px solid ${on ? hex(c,.35) : "transparent"}`, background: on ? hex(c,.1) : "transparent", fontWeight: on ? 700 : 500, transition:"background .12s"}}>
+              <span style={{width:30, height:30, borderRadius:9, display:"flex", alignItems:"center", justifyContent:"center", fontSize:15, flexShrink:0, background:hex(c, on?.18:.09)}}>{o.ic && <Emo e={o.ic}/>}</span>
+              <span style={{flex:1, minWidth:0}}>{o.l}</span>
+              <span aria-hidden="true" style={{width:20, height:20, borderRadius:7, flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center", fontSize:12, fontWeight:800, color:"#fff", border:on?"none":`1.5px solid ${t.dimColor}66`, background:on?c:"transparent", transition:"all .12s"}}>{on?"✓":""}</span>
+            </button>); })}</div>}
+          {multi && <button type="button" className="tap" onClick={()=>pp.setOpen(false)} style={{width:"100%", marginTop:8, padding:"10px", borderRadius:12, border:"none", fontFamily:"inherit", fontSize:14, fontWeight:700, cursor:"pointer", color:"#fff", background:"linear-gradient(135deg,#3B82F6,#1D4ED8)"}}>{sel.length ? `ดูผล ${sel.length} ${allLabel||"รายการ"}` : `ดูทุก${allLabel||"รายการ"}`}</button>}
+          {!multi && shown.map(o => { const on = isOn(o.v); const box = multi && String(o.v)!==allV; return (
             <button key={String(o.v)} type="button" role="option" aria-selected={on} className="tap" onClick={() => pick(o.v)} style={on ? t.pickOptOn : t.pickOpt}>
+              {box && <span aria-hidden="true" style={{width:18, height:18, borderRadius:6, flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center", fontSize:12, fontWeight:800, color:"#fff", border:on?"none":`1.5px solid ${t.dimColor}88`, background:on?"#2563EB":"transparent"}}>{on?"✓":""}</span>}
               {o.ic && <Emo e={o.ic}/>}
               <span style={{flex:1, minWidth:0, fontFamily:isMono?t.monoFont:"inherit"}}>{o.l}</span>
-              {on && <span style={t.roleOptCheck}>✓</span>}
+              {on && !box && <span style={t.roleOptCheck}>✓</span>}
             </button>); })}
+
           {!shown.length && <div style={{padding:"12px", color:t.dimColor, fontSize:13, textAlign:"center"}}>ไม่พบ</div>}
         </div>
       </div>}
@@ -4475,6 +4507,7 @@ function mk(dark){
     pickSearch:{width:"100%", boxSizing:"border-box", padding:"9px 11px", marginBottom:6, borderRadius:10, border:`1px solid ${border}`, background:inputBg, color:text, fontFamily:"inherit", fontSize:14, outline:"none"},
     monoFont:mono,
     dimColor:dim,
+    surfColor:surf,
     maCard:{background:surf, border:`1px solid ${border}`, borderRadius:20, padding:"20px 22px", marginBottom:18, boxShadow:dark?"none":"0 2px 10px rgba(60,48,20,.05)"},
     maHead:{display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:12, flexWrap:"wrap", marginBottom:14},
     maSub:{fontSize:12.5, color:dim, marginTop:-6},
