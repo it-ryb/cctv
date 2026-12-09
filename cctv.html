@@ -1000,23 +1000,25 @@ function App() {
       if (histTo)   a = a.filter(l=>l.date <= histTo);
     }
     else if (mFilter!=="all") a = a.filter(l=>l.date.startsWith(mFilter));
-    if (zFilter!=="all") a = a.filter(l=>l.zone===zFilter);
-    if (sFilter!=="all") { const ss = new Set(sFilter.split(",")); a = a.filter(l=>ss.has(l.status)); } // เลือกได้หลายอาการ (คั่นด้วย ,)
-    if (byFilter!=="all") a = a.filter(l=>l.by===byFilter);
+    if (zFilter!=="all") { const zs = new Set(zFilter.split("|")); a = a.filter(l=>zs.has(l.zone)); }
+    if (sFilter!=="all") { const ss = new Set(sFilter.split("|")); a = a.filter(l=>ss.has(l.status)); } // เลือกได้หลายอาการ (คั่นด้วย |)
+    if (byFilter!=="all") { const bs = new Set(byFilter.split("|")); a = a.filter(l=>bs.has(l.by)); }
     if (camQ.trim()) a = a.filter(l=>(l.cam||"").toLowerCase().includes(camQ.trim().toLowerCase()));
     if (isVendor) a = a.filter(l=>needsFix(l.status)); // ผู้รับเหมาเห็นเฉพาะรายการที่ต้องซ่อม
-    if (fFilter!=="all") a = a.filter(l=>{
+    if (fFilter!=="all") { const fs = fFilter.split("|"); a = a.filter(l=>{
       if (!needsFix(l.status)) return false;
       const f = normFix(l.fix);
-      if (fFilter==="done") return f===DONE;
-      if (fFilter==="open") return f!==DONE;
-      if (fFilter==="wait_repair") return f===WAIT_REPAIR;
-      if (fFilter==="wait_install") return f===WAIT_INSTALL;
-      if (fFilter==="wait_clean") return f===WAIT_CLEAN;
-      if (fFilter.startsWith("b:")) return f!==DONE && openBucket(l)===fFilter.slice(2);
-      if (fFilter==="doing") return f===DOING;
-      return true;
-    });
+      return fs.some(ff => {   // เลือกได้หลายสถานะ: ตรงอย่างใดอย่างหนึ่งก็แสดง
+        if (ff==="done") return f===DONE;
+        if (ff==="open") return f!==DONE;
+        if (ff==="wait_repair") return f===WAIT_REPAIR;
+        if (ff==="wait_install") return f===WAIT_INSTALL;
+        if (ff==="wait_clean") return f===WAIT_CLEAN;
+        if (ff.startsWith("b:")) return f!==DONE && openBucket(l)===ff.slice(2);
+        if (ff==="doing") return f===DOING;
+        return true;
+      });
+    }); }
     const dir = dateDesc ? 1 : -1;
     return [...a].sort((x,y)=>{
       if (x.date !== y.date) return x.date < y.date ? dir : -dir;
@@ -1864,7 +1866,7 @@ function App() {
       const hit = Object.entries(accounts).filter(([,a]) => a.reporter === old);
       if (hit.length) { const na = {...accounts}; hit.forEach(([k,a])=>{ na[k] = {...a, reporter:v}; }); setAccounts(na); }
       if (by === old) setBy(v);
-      if (byFilter === old) setByFilter(v);
+      if (byFilter.split("|").includes(old)) setByFilter(byFilter.split("|").map(x=>x===old?v:x).join("|"));
       setEditIdx(-1); setEditVal("");
       setToast(n ? `เปลี่ยนชื่อแล้ว · แก้ประวัติ ${n} รายการ` : "เปลี่ยนชื่อแล้ว"); setTimeout(()=>setToast(""),3000);
     };
@@ -1942,7 +1944,7 @@ function App() {
   const ALL_NAV = [["record","📝","บันทึก","all"],["history","📋","ประวัติ","all"],["dash","📊","แดชบอร์ด","all"],["ma","📄","บันทึก MA","admin"],["cams","📹","จัดการกล้อง","admin"],["staff","👥","จัดการพนักงาน","admin"]];
   const isAdmin = auth && auth.role === "admin";
   // โหมดจัดการงาน: โผล่เฉพาะผู้ดูแล และเฉพาะตอนกรองเป็นงานที่ยังไม่เสร็จ
-  const jobMode = isAdmin && ["open","wait_repair","wait_install","doing"].includes(fFilter);
+  const jobMode = isAdmin && fFilter!=="all" && fFilter.split("|").every(f => ["open","wait_repair","wait_install","wait_clean","doing"].includes(f) || f.startsWith("b:"));
   const canSeeIp = isAdmin || isVendor; // ช่างต้องใช้ IP เข้าไปตรวจกล้อง
   // ─────────── บันทึก MA ───────────
   const maPending = maVisits.filter(v => v.status === "pending").length;
@@ -2327,10 +2329,11 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
               <div style={t.filterDiv} className="rb-hideM"/>
 
               <Pick t={t} multi allLabel="อาการ" minWidth={260} value={sFilter} onChange={setSFilter} style={sFilter!=="all"?t.selectOn:t.select} options={[["all","ทุกอาการที่แจ้ง"], ...["กล้องดับ","ภาพผิดปกติ","ปรับมุมกล้อง","ถอดกล้อง","กล้องสกปรก","เหตุการณ์อื่น","ปกติ"].map(k=>[k,k,stOf(k).emoji,stOf(k).dot])]}/>
-              <Pick t={t} value={fFilter} onChange={setFFilter} style={fFilter!=="all"?t.selectOn:t.select}
-                    options={[...(fFilter.startsWith("b:") ? [[fFilter, `ค้างตอนนี้: ${OPEN_SHORT[fFilter.slice(2)]||fFilter.slice(2)}`, stOf(fFilter.slice(2)).emoji]] : []), ["all","ทุกงานซ่อม"],["open","ยังไม่เสร็จ","⏳"],["wait_repair","รอซ่อม","🔧"],["wait_install","รอติดตั้งกลับ","🔌"],["wait_clean","รอทำความสะอาด","🧽"],["doing","กำลังดำเนินการ","🔵"],["done","เสร็จแล้ว","✅"]]}/>
-              <Pick t={t} value={zFilter} onChange={setZFilter} style={zFilter!=="all"?t.selectOn:t.select} options={[["all","ทุกพื้นที่"], ...ZONES.map(z=>[z,z,ZONE_EMOJI[z]])]}/>
-              <Pick t={t} value={byFilter} onChange={setByFilter} style={byFilter!=="all"?t.selectOn:t.select} options={[["all","ทุกผู้รายงาน"], ...byOpts.map(r=>[r,r])]}/>
+              <Pick t={t} multi allLabel="สถานะงาน" minWidth={260} value={fFilter} onChange={setFFilter} style={fFilter!=="all"?t.selectOn:t.select}
+                    options={[["all","ทุกงานซ่อม"], ...fFilter.split("|").filter(f=>f.startsWith("b:")).map(f=>[f, `ค้างตอนนี้: ${OPEN_SHORT[f.slice(2)]||f.slice(2)}`, stOf(f.slice(2)).emoji, stOf(f.slice(2)).dot]),
+                              ["open","ยังไม่เสร็จ","⏳","#F97316"],["wait_repair","รอซ่อม","🔧","#F59E0B"],["wait_install","รอติดตั้งกลับ","🔌","#0EA5E9"],["wait_clean","รอทำความสะอาด","🧽","#A0784F"],["doing","กำลังดำเนินการ","🔵","#14B8A6"],["done","เสร็จแล้ว","✅","#16A34A"]]}/>
+              <Pick t={t} multi allLabel="พื้นที่" minWidth={260} value={zFilter} onChange={setZFilter} style={zFilter!=="all"?t.selectOn:t.select} options={[["all","ทุกพื้นที่"], ...ZONES.map(z=>[z,z,ZONE_EMOJI[z],ZONE_COLOR[z]||"#64748B"])]}/>
+              <Pick t={t} multi allLabel="ผู้รายงาน" minWidth={260} value={byFilter} onChange={setByFilter} style={byFilter!=="all"?t.selectOn:t.select} options={[["all","ทุกผู้รายงาน"], ...byOpts.map(r=>[r,r,"👤","#6366F1"])]}/>
               <input value={camQ} onChange={e=>setCamQ(e.target.value)} placeholder="ค้นหาชื่อกล้อง" style={{...(camQ?t.selectOn:t.select), width:170, fontFamily:camQ?mono:"inherit"}}/>
 
               {jobMode && selectableIds.length>0 && (<>
@@ -2344,6 +2347,28 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
                 <button onClick={()=>{setSFilter("all");setFFilter(isVendor?"open":"all");setZFilter("all");setByFilter("all");setMFilter("all");setCamQ("");setHistMode("month");setHistFrom("");setHistTo("");}} className="tap" style={t.clearFilter}>✕ ล้างตัวกรอง</button>
               )}
             </div>
+
+            {/* ตัวกรองที่ใช้อยู่: เห็นทันทีว่ากรองอะไร กด ✕ เอาออกทีละอัน */}
+            {(() => {
+              const FX = { open:["ยังไม่เสร็จ","#F97316"], wait_repair:["รอซ่อม","#F59E0B"], wait_install:["รอติดตั้งกลับ","#0EA5E9"], wait_clean:["รอทำความสะอาด","#A0784F"], doing:["กำลังดำเนินการ","#14B8A6"], done:["เสร็จแล้ว","#16A34A"] };
+              const drop = (val, set, v) => { const nx = val.split("|").filter(x=>x!==v); set(nx.length ? nx.join("|") : "all"); };
+              const chips = [];
+              if (sFilter!=="all") sFilter.split("|").forEach(v => chips.push({ k:"s"+v, l:v, c:stOf(v).dot, ic:stOf(v).emoji, x:()=>drop(sFilter,setSFilter,v) }));
+              if (fFilter!=="all" && !(isVendor && fFilter==="open")) fFilter.split("|").forEach(v => { const f = v.startsWith("b:") ? [`ค้าง: ${OPEN_SHORT[v.slice(2)]||v.slice(2)}`, stOf(v.slice(2)).dot] : (FX[v]||[v,"#64748B"]); chips.push({ k:"f"+v, l:f[0], c:f[1], ic:"🔧", x:()=>drop(fFilter,setFFilter,v) }); });
+              if (zFilter!=="all") zFilter.split("|").forEach(v => chips.push({ k:"z"+v, l:v, c:ZONE_COLOR[v]||"#64748B", ic:ZONE_EMOJI[v], x:()=>drop(zFilter,setZFilter,v) }));
+              if (byFilter!=="all") byFilter.split("|").forEach(v => chips.push({ k:"b"+v, l:v, c:"#6366F1", ic:"👤", x:()=>drop(byFilter,setByFilter,v) }));
+              if (camQ.trim()) chips.push({ k:"q", l:`กล้อง "${camQ.trim()}"`, c:"#0EA5E9", ic:"🔍", x:()=>setCamQ("") });
+              if (!chips.length) return null;
+              return (
+                <div style={t.chipBar} className="rb-chipBar">
+                  <span style={{fontSize:12.5, color:t.dim, fontWeight:600, whiteSpace:"nowrap"}}>พบ <b style={{color:t.text, fontSize:14}}>{view.length.toLocaleString()}</b> รายการ ·</span>
+                  {chips.map(c => (
+                    <span key={c.k} style={{...t.fChip, background:hex(c.c, dark?.16:.09), borderColor:hex(c.c,.3), color:dark?"#E5E7EB":"#1F2937"}}>
+                      {c.ic && <Emo e={c.ic}/>}<span style={{maxWidth:180, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>{c.l}</span>
+                      <button onClick={c.x} className="tap" aria-label={`เอา ${c.l} ออก`} style={{...t.fChipX, color:c.c}}>✕</button>
+                    </span>))}
+                </div>);
+            })()}
             {jobMode && jobSel.length>0 && (
               <div style={t.bulkBar}>
                 <div style={t.bulkTitle}>เลือกไว้ {jobSel.length} งาน</div>
@@ -2424,7 +2449,7 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
             <div style={t.tableWrap} className="rb-tableWrap">
               {/* ความกว้างคอลัมน์คงที่ ทุกหน้าทุกแถวจะตรงกัน ไม่ขยับตามข้อความ */}
               {/* ผู้รับเหมา/ผู้ดูรายงานแก้-ลบไม่ได้ → ไม่ต้องมีคอลัมน์ปุ่มท้ายแถว */}
-              <table style={{...t.table, tableLayout:"fixed", minWidth:(isVendor||isViewer)?1080:1180}}>
+              <table style={{...t.table, tableLayout:"fixed", minWidth:((isVendor||isViewer)?1080:1180) + (jobMode?44:0)}}>
                 <colgroup>
                   {jobMode && <col style={{width:44}}/>}
                   <col style={{width:112}}/><col style={{width:80}}/><col style={{width:132}}/><col style={{width:172}}/>
@@ -3634,53 +3659,61 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
               </div>
             </div>
 
-            {/* ลำดับงานทั้งกะ 4 ขั้น: ต้นกะ → ระหว่างกะ → ก่อนออกกะ → ส่งกะ (ให้เห็นภาพ process ชัด ๆ) */}
+            {/* ลำดับงานทั้งกะ 4 ขั้น: การ์ดขาว ตัวหนังสือใหญ่ อ่านทีละข้อ */}
             <div style={t.dutyFlow} className="rb-dutyFlow">
               {[
-                ["#3B82F6","#2563EB","ต้นกะ","เช็กกล้องก่อน","📊",[
-                  ["✅","#3B82F6",<>กด <b>รับทราบ</b> ประกาศนี้</>],
-                  ["📊","#8B5CF6",<>เปิด <b>แดชบอร์ด</b> ดูกล้องที่ดับ/ถอดอยู่</>],
-                  ["👁","#10B981",<>กล้องที่มีงานค้างแล้ว <b>ไม่ต้องแจ้งซ้ำ</b></>]]],
-                ["#10B981","#059669","ระหว่างกะ","พบเหตุ บันทึกเลย","📝",[
-                  ["⚠","#F59E0B",<>พบเหตุ <b>บันทึกทันที</b> ไม่รอท้ายกะ</>],
-                  ["📅","#EF4444",<span style={{color:"#DC2626", fontWeight:700}}>ตรวจวันที่ทุกครั้งก่อนบันทึก!</span>],
-                  ["💡","#10B981",<>ไม่แน่ใจ <b>บันทึกไว้ก่อน</b> แล้วแจ้งไอที</>]]],
-                ["#14B8A6","#0D9488","ก่อนออกกะ","ส่งสรุปเข้า LINE","💬",[
-                  ["📋","#14B8A6",<>กด <b>"คัดลอกสรุปวันที่…"</b></>],
-                  ["👁","#8B5CF6",<>ต้อง<b>ไม่ขึ้น</b> "ยังไม่มีการบันทึก"</>],
-                  ["⏰","#F59E0B",<>วางใน <b style={{color:"#06C755"}}>กลุ่ม LINE</b> · กะดึกก่อน <b>07:00</b></>]]],
-                ["#F97316","#EA580C","ส่งกะ","ห้องเรียบร้อย","🧹",[
-                  ["🗑","#F97316",<>เก็บขยะ เช็ดโต๊ะ-จอ</>],
-                  ["💡","#3B82F6",<>ทิ้งน้ำเครื่องดูดความชื้น จัดเก้าอี้</>],
-                  ["⚡","#10B981",<>ชาร์จวิทยุ ก่อนส่งกะ</>]]],
-              ].map(([c,cd,when,title,ic,lines],i,arr)=>(
-                <div key={when} style={t.dutyStep(c)}>
-                  {i<arr.length-1 && <span style={t.dutyArrow(c)} className="rb-dutyArrow">›</span>}
-                  <div style={t.dutySecHead}><span style={t.dutyNum(c)}>{i+1}</span><div style={{minWidth:0}}><div style={{fontSize:11.5, color:cd, letterSpacing:".04em"}}>{when}</div><div style={{color:cd, lineHeight:1.2}}>{title}</div></div><span style={{marginLeft:"auto"}}><Emo e={ic}/></span></div>
-                  {lines.map(([e,dc,txt],k)=>(<div key={k} style={t.dutyLine}><span style={t.dutyDot(dc)}><Emo e={e}/></span><span>{txt}</span></div>))}
+                ["#3B82F6","ต้นกะ","เช็กกล้องก่อน","📊",[
+                  <>กด <b>รับทราบ</b> ประกาศนี้</>,
+                  <>เปิด <b>แดชบอร์ด</b> ดูกล้องที่ดับ / ถอดอยู่</>,
+                  <>กล้องที่มีงานค้างแล้ว <b>ไม่ต้องแจ้งซ้ำ</b></>]],
+                ["#10B981","ระหว่างกะ","พบเหตุ บันทึกเลย","📝",[
+                  <>พบเหตุ <b>บันทึกทันที</b> ไม่รอท้ายกะ</>,
+                  <><b style={{color:"#DC2626"}}>ตรวจวันที่ทุกครั้ง</b> ก่อนกดบันทึก</>,
+                  <>ไม่แน่ใจ <b>บันทึกไว้ก่อน</b> แล้วแจ้งไอที</>]],
+                ["#14B8A6","ก่อนออกกะ","ส่งสรุปเข้า LINE","💬",[
+                  <>กด <b>คัดลอกสรุปวันที่…</b></>,
+                  <>ต้อง<b>ไม่ขึ้น</b> “ยังไม่มีการบันทึก”</>,
+                  <>วางใน <b style={{color:"#06A94D"}}>กลุ่ม LINE</b> · กะดึกส่งก่อน <b>07:00</b></>]],
+                ["#F97316","ส่งกะ","เก็บห้อง กดส่งกะ","🧹",[
+                  <>เก็บขยะ เช็ดโต๊ะ-จอ ทิ้งน้ำเครื่องดูดความชื้น</>,
+                  <>ชาร์จวิทยุ จัดเก้าอี้ให้เรียบร้อย</>,
+                  <>กดปุ่ม <b>ส่งกะ</b> ในหน้าบันทึก ติ๊กเช็กให้ครบ</>]],
+              ].map(([c,when,title,ic,lines],i)=>(
+                <div key={when} style={t.dutyStep2(c)}>
+                  <span style={{position:"absolute", top:10, right:12, fontSize:12, opacity:.7}}>{["✨","💫","⭐","💖"][i]}</span>
+                  <div style={{display:"flex", alignItems:"center", gap:11}}>
+                    <span style={{position:"relative", width:46, height:46, borderRadius:16, flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center", fontSize:22, background:"#fff", border:`2px solid ${hex(c,.3)}`, boxShadow:`0 4px 10px ${hex(c,.18)}`}}>
+                      <Emo e={ic}/>
+                      <span style={{position:"absolute", top:-7, left:-7, width:22, height:22, borderRadius:999, background:c, color:"#fff", fontSize:12, fontWeight:800, display:"flex", alignItems:"center", justifyContent:"center", border:"2px solid #fff"}}>{i+1}</span>
+                    </span>
+                    <div style={{minWidth:0}}>
+                      <span style={{display:"inline-block", fontSize:11.5, fontWeight:700, color:c, background:hex(c,.12), padding:"1px 9px", borderRadius:999}}>{when}</span>
+                      <div style={{fontSize:16.5, fontWeight:800, lineHeight:1.25, marginTop:3}}>{title}</div>
+                    </div>
+                  </div>
+                  <ul style={t.dutyList}>
+                    {lines.map((txt,k)=>(<li key={k} style={t.dutyItem}><span style={{...t.dutyCheck, color:c, background:hex(c,.14)}}>✓</span><span>{txt}</span></li>))}
+                  </ul>
                 </div>
               ))}
             </div>
 
             {/* ตัวอย่างการบันทึกที่ดี + กฎตลอดกะ */}
             <div style={t.dutyBottom} className="rb-dutyCols">
-              <div style={t.dutySec("#3B82F6")}>
-                <div style={t.dutyMiniHead}><Emo e="📷"/> บันทึกให้ครบ 4 ช่อง <span style={{fontWeight:500, color:t.dimColor}}>· ตัวอย่าง</span></div>
-                <div style={t.dutyGrid} className="rb-dutyGrid">
-                  {[["📹","กล้อง / บริเวณ","RP · กำแพงหลังบ่อน้ำ","#3B82F6"],["⏰","วันที่ - เวลา","25/11/2569 · 02:15 น.","#F59E0B"],["📝","สถานะ / รายละเอียด","กล้องดับ · ภาพไม่ขึ้นตั้งแต่ 02:10","#10B981"],["📷","แนบรูป","ภาพหน้าจอกล้องตอนเกิดเหตุ","#EC4899"]].map(([ic,k,v,c])=>(
-                    <div key={k} style={t.dutyField}>
-                      <span style={t.dutyFieldIc(c)}><Emo e={ic}/></span>
-                      <div style={{minWidth:0}}><div style={t.dutyFieldK}>{k}</div><div style={t.dutyFieldV}>{v}</div></div>
-                    </div>
+              <div style={{...t.dutyBox, background:dark?"rgba(59,130,246,.08)":"linear-gradient(135deg,#F2F8FF,#F8F4FF)", borderColor:dark?"rgba(59,130,246,.3)":"#D9E6FB"}}>
+                <div style={t.dutyBoxHead}><span style={t.dutyBoxIco}><Emo e="📝"/></span> บันทึกให้ครบ 4 ช่อง <span style={{fontWeight:500, color:t.dimColor, fontSize:13}}>· ตัวอย่าง</span></div>
+                <div style={t.dutyEx} className="rb-dutyGrid">
+                  {[["กล้อง / บริเวณ","RP · กำแพงหลังบ่อน้ำ"],["วันที่ - เวลา","25/11/2569 · 02:15 น."],["อาการ / รายละเอียด","กล้องดับ · ภาพไม่ขึ้นตั้งแต่ 02:10"],["แนบรูป","ภาพหน้าจอกล้องตอนเกิดเหตุ"]].map(([k,v])=>(
+                    <div key={k} style={t.dutyExRow}><div style={t.dutyFieldK}>{k}</div><div style={{fontSize:14.5, fontWeight:600, lineHeight:1.45}}>{v}</div></div>
                   ))}
                 </div>
               </div>
-              <div style={t.dutySec("#EF4444")}>
-                <div style={t.dutyMiniHead}><span style={{color:"#DC2626"}}>🚫 ตลอดกะ ห้ามเด็ดขาด</span></div>
-                <div style={t.dutyRules}>
-                  {["ห้ามคนนอกเข้า","ห้ามแชร์ภาพหน้าจอ","ห้ามหลับ","ห้ามทิ้งจอ"].map(x=><span key={x} style={t.dutyNo}>🚫 {x}</span>)}
-                </div>
-                <div style={{...t.dutyLine, fontSize:13}}><span style={t.dutyDot("#EC4899")}>🫧</span><span>ห้องสะอาด · ของเป็นระเบียบ · ไม่วางอาหารใกล้อุปกรณ์</span></div>
+              <div style={{...t.dutyBox, background:dark?"rgba(239,68,68,.08)":"#FFF6F6", borderColor:dark?"rgba(239,68,68,.3)":"#F8D4D4"}}>
+                <div style={{...t.dutyBoxHead, color:"#DC2626"}}><span style={t.dutyBoxIco}><Emo e="🚫"/></span> ตลอดกะ ห้ามเด็ดขาด</div>
+                <ul style={t.dutyList}>
+                  {["ห้ามคนนอกเข้าห้อง","ห้ามแชร์หรือถ่ายภาพหน้าจอออกไป","ห้ามหลับ ห้ามทิ้งจอ","ห้ามวางอาหาร / น้ำ ใกล้อุปกรณ์"].map(x=>(
+                    <li key={x} style={t.dutyItem}><span style={t.dutyNoX}>✕</span><span>{x}</span></li>))}
+                </ul>
               </div>
             </div>
             <button onClick={ackDuty} className="tap" style={t.dutyOk}>รับทราบ เริ่มงานกันเลย! 💙</button>
@@ -3825,13 +3858,13 @@ function usePopover() {
   return { open, setOpen, pos, place, ref };
 }
 const Chevron = ({ open }) => <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" style={{flex:"none", opacity:.6, transform:open?"rotate(180deg)":"none", transition:"transform .15s"}}><path d="M2.5 4.5L6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>;
-// multi: เลือกได้หลายค่า เก็บเป็นข้อความคั่นด้วย "," · ตัวเลือกแรก (เช่น "all") = ล้างทั้งหมด · เมนูไม่ปิดเมื่อแตะ
+// multi: เลือกได้หลายค่า เก็บเป็นข้อความคั่นด้วย "|" (ชื่อพื้นที่บางอันมี , อยู่แล้ว) · ตัวเลือกแรก (เช่น "all") = ล้างทั้งหมด · เมนูไม่ปิดเมื่อแตะ
 function Pick({ t, value, onChange, options, style, placeholder, title, minWidth, mono: isMono, multi, allLabel }) {
   const pp = usePopover();
   const [q, setQ] = useState("");
   const opts = options.map(o => Array.isArray(o) ? { v:o[0], l:o[1], ic:o[2], c:o[3] } : o);
   const allV = multi ? String(opts[0].v) : null;
-  const sel = multi ? (String(value)===allV ? [] : String(value).split(",").filter(Boolean)) : null;
+  const sel = multi ? (String(value)===allV ? [] : String(value).split("|").filter(Boolean)) : null;
   const isOn = (v) => multi ? (String(v)===allV ? sel.length===0 : sel.includes(String(v))) : String(v) === String(value);
   const cur = multi
     ? (sel.length===0 ? opts[0] : sel.length===1 ? opts.find(o=>String(o.v)===sel[0]) : { v:value, l:`${opts.find(o=>String(o.v)===sel[0])?.l||sel[0]} +${sel.length-1}`, ic:opts.find(o=>String(o.v)===sel[0])?.ic })
@@ -3843,7 +3876,7 @@ function Pick({ t, value, onChange, options, style, placeholder, title, minWidth
       if (String(v)===allV) { onChange(allV); return; }
       const nx = sel.includes(String(v)) ? sel.filter(x=>x!==String(v)) : [...sel, String(v)];
       const ordered = opts.map(o=>String(o.v)).filter(x=>nx.includes(x));   // เรียงตามลำดับในเมนู
-      onChange(ordered.length ? ordered.join(",") : allV); return;
+      onChange(ordered.length ? ordered.join("|") : allV); return;
     }
     pp.setOpen(false); setQ(""); if (String(v) !== String(value)) onChange(v);
   };
@@ -3864,21 +3897,20 @@ function Pick({ t, value, onChange, options, style, placeholder, title, minWidth
         {opts.map(o => <option key={String(o.v)} value={o.v}>{o.l}</option>)}
       </select>
       {pp.open && pp.pos && <div role="listbox" style={{...t.pickMenu, left:pp.pos.left, width:pp.pos.width, ...(pp.pos.up?{bottom:"calc(100% + 6px)"}:{top:"calc(100% + 6px)"})}}>
+        {multi && <div style={{display:"flex", alignItems:"center", justifyContent:"space-between", gap:8, padding:"4px 6px 8px", borderBottom:`1px solid ${t.dimColor}22`, marginBottom:6}}>
+          <span style={{fontSize:13, fontWeight:700}}>{allLabel||"รายการ"}{sel.length>0 && <span style={{marginLeft:6, fontSize:11.5, fontWeight:700, color:"#fff", background:"#2563EB", borderRadius:999, padding:"1px 7px"}}>{sel.length}</span>}</span>
+          <button type="button" className="tap" onClick={()=>pick(allV)} disabled={!sel.length} style={{border:"none", background:"transparent", fontFamily:"inherit", fontSize:12.5, fontWeight:600, color:sel.length?"#DC2626":t.dimColor, cursor:sel.length?"pointer":"default", opacity:sel.length?1:.45, padding:"2px 4px"}}>ล้างที่เลือก</button>
+        </div>}
         {searchable && <input autoFocus value={q} onChange={e=>setQ(e.target.value)} placeholder="พิมพ์เพื่อค้นหา" style={t.pickSearch}/>}
-        <div style={{maxHeight:pp.pos.maxH, overflowY:"auto"}}>
-          {multi && <div style={{display:"flex", alignItems:"center", justifyContent:"space-between", gap:8, padding:"6px 8px 10px"}}>
-            <span style={{fontSize:13, fontWeight:700}}>เลือก{allLabel||"รายการ"} <span style={{fontWeight:500, color:t.dimColor, fontSize:12}}>· เลือกได้หลายอัน</span></span>
-            <button type="button" className="tap" onClick={()=>pick(allV)} disabled={!sel.length} style={{border:"none", background:"transparent", fontFamily:"inherit", fontSize:12.5, fontWeight:700, color:sel.length?"#DC2626":t.dimColor, cursor:sel.length?"pointer":"default", opacity:sel.length?1:.5, padding:"2px 4px"}}>ล้าง</button>
-          </div>}
-          {multi && <div style={{display:"grid", gap:4}}>{shown.filter(o=>String(o.v)!==allV).map(o => { const on = isOn(o.v); const c = o.c || "#2563EB"; return (
+        <div style={{maxHeight: multi ? Math.max(160, pp.pos.maxH - 96) : pp.pos.maxH, overflowY:"auto"}}>
+          {multi && <div style={{display:"grid", gap:2}}>{shown.filter(o=>String(o.v)!==allV).map(o => { const on = isOn(o.v); const c = o.c || "#2563EB"; return (
             <button key={String(o.v)} type="button" role="option" aria-selected={on} className="tap" onClick={() => pick(o.v)}
-                    style={{display:"flex", alignItems:"center", gap:10, width:"100%", textAlign:"left", padding:"8px 10px", borderRadius:12, cursor:"pointer", fontFamily:"inherit", fontSize:14, color:"inherit",
-                            border:`1px solid ${on ? hex(c,.35) : "transparent"}`, background: on ? hex(c,.1) : "transparent", fontWeight: on ? 700 : 500, transition:"background .12s"}}>
-              <span style={{width:30, height:30, borderRadius:9, display:"flex", alignItems:"center", justifyContent:"center", fontSize:15, flexShrink:0, background:hex(c, on?.18:.09)}}>{o.ic && <Emo e={o.ic}/>}</span>
-              <span style={{flex:1, minWidth:0}}>{o.l}</span>
-              <span aria-hidden="true" style={{width:20, height:20, borderRadius:7, flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center", fontSize:12, fontWeight:800, color:"#fff", border:on?"none":`1.5px solid ${t.dimColor}66`, background:on?c:"transparent", transition:"all .12s"}}>{on?"✓":""}</span>
+                    style={{display:"flex", alignItems:"center", gap:9, width:"100%", textAlign:"left", padding:"6px 8px", borderRadius:10, cursor:"pointer", fontFamily:"inherit", fontSize:14, color:"inherit",
+                            border:"1px solid transparent", background: on ? hex(c,.09) : "transparent", fontWeight: on ? 600 : 400, transition:"background .12s"}}>
+              <span aria-hidden="true" style={{width:18, height:18, borderRadius:5, flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center", fontSize:11, fontWeight:800, color:"#fff", border:on?"none":`1.5px solid ${t.dimColor}77`, background:on?c:"transparent", transition:"all .12s"}}>{on?"✓":""}</span>
+              {o.ic && <span style={{width:26, height:26, borderRadius:8, display:"flex", alignItems:"center", justifyContent:"center", fontSize:14, flexShrink:0, background:hex(c, .1)}}><Emo e={o.ic}/></span>}
+              <span style={{flex:1, minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>{o.l}</span>
             </button>); })}</div>}
-          {multi && <button type="button" className="tap" onClick={()=>pp.setOpen(false)} style={{width:"100%", marginTop:8, padding:"10px", borderRadius:12, border:"none", fontFamily:"inherit", fontSize:14, fontWeight:700, cursor:"pointer", color:"#fff", background:"linear-gradient(135deg,#3B82F6,#1D4ED8)"}}>{sel.length ? `ดูผล ${sel.length} ${allLabel||"รายการ"}` : `ดูทุก${allLabel||"รายการ"}`}</button>}
           {!multi && shown.map(o => { const on = isOn(o.v); const box = multi && String(o.v)!==allV; return (
             <button key={String(o.v)} type="button" role="option" aria-selected={on} className="tap" onClick={() => pick(o.v)} style={on ? t.pickOptOn : t.pickOpt}>
               {box && <span aria-hidden="true" style={{width:18, height:18, borderRadius:6, flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center", fontSize:12, fontWeight:800, color:"#fff", border:on?"none":`1.5px solid ${t.dimColor}88`, background:on?"#2563EB":"transparent"}}>{on?"✓":""}</span>}
@@ -3889,6 +3921,7 @@ function Pick({ t, value, onChange, options, style, placeholder, title, minWidth
 
           {!shown.length && <div style={{padding:"12px", color:t.dimColor, fontSize:13, textAlign:"center"}}>ไม่พบ</div>}
         </div>
+        {multi && <button type="button" className="tap" onClick={()=>pp.setOpen(false)} style={{width:"100%", marginTop:8, padding:"9px", borderRadius:10, border:"none", fontFamily:"inherit", fontSize:13.5, fontWeight:700, cursor:"pointer", color:"#fff", background:"#2563EB"}}>{sel.length ? `ใช้ตัวกรอง (${sel.length})` : "ปิด"}</button>}
       </div>}
     </span>
   );
@@ -4410,6 +4443,9 @@ function mk(dark){
     okGrid:{display:"grid", gridTemplateColumns:"repeat(2, minmax(0,1fr))", gap:10},
     okTile:{display:"flex", alignItems:"center", gap:11, padding:"12px 13px", borderRadius:14, background:surf2, border:`1px solid ${border}`, minWidth:0},
     okTileIco:{width:34, height:34, borderRadius:10, display:"flex", alignItems:"center", justifyContent:"center", fontSize:16, background:dark?"rgba(255,255,255,.06)":"#fff", border:`1px solid ${border}`, flexShrink:0},
+    chipBar:{display:"flex", alignItems:"center", gap:7, flexWrap:"wrap", margin:"-6px 0 14px", padding:"0 4px"},
+    fChip:{display:"inline-flex", alignItems:"center", gap:6, padding:"4px 4px 4px 10px", borderRadius:999, border:"1px solid", fontSize:12.5, fontWeight:600},
+    fChipX:{width:20, height:20, borderRadius:999, border:"none", background:"rgba(255,255,255,.7)", fontSize:10.5, fontWeight:800, cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", padding:0},
     hoRow:{flex:"1 1 200px", minWidth:0, padding:"12px 14px", borderRadius:14, border:`1px solid ${border}`, background:surf2},
     modalBg:{position:"fixed", inset:0, background:"rgba(0,0,0,.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:100, padding:20},
     modalCard:{background:surf, borderRadius:18, padding:24, maxWidth:480, width:"100%", boxShadow:"0 20px 60px rgba(0,0,0,.3)"},
@@ -4549,6 +4585,17 @@ function mk(dark){
     maBtn:(o)=>{ const c=o.c, solid=o.solid; return ({padding:"8px 16px", borderRadius:11, fontSize:13.5, fontWeight:700, border:`1.5px solid ${solid?c:hexA(c,.45,dark)}`, background:solid?c:"transparent", color:solid?"#fff":c, display:"inline-flex", alignItems:"center", gap:6}); },
     maJobPick:{display:"flex", flexWrap:"wrap", gap:7, maxHeight:210, overflowY:"auto", padding:4},
     maJobBtn:{padding:"7px 12px", borderRadius:11, border:"1.5px solid", fontSize:13, display:"inline-flex", gap:6, alignItems:"center"},
+    dutyStep2:(c)=>({position:"relative", background:dark?`linear-gradient(180deg, ${hexA(c,.16,dark)}, rgba(255,255,255,.02) 90px)`:`linear-gradient(180deg, ${hexA(c,.11,dark)}, #FFFFFF 96px)`, border:`1.5px solid ${hexA(c,.28,dark)}`, borderRadius:22, padding:"16px 15px 13px", display:"flex", flexDirection:"column", gap:12, boxShadow:dark?"none":`0 6px 16px ${hexA(c,.10,dark)}`}),
+    dutyCheck:{width:20, height:20, borderRadius:999, flexShrink:0, marginTop:2, display:"flex", alignItems:"center", justifyContent:"center", fontSize:11.5, fontWeight:800},
+    dutyList:{listStyle:"none", margin:0, padding:0, display:"flex", flexDirection:"column", gap:9},
+    dutyItem:{display:"flex", alignItems:"flex-start", gap:9, fontSize:14.5, lineHeight:1.55, color:text},
+    dutyBullet:{width:7, height:7, borderRadius:999, flexShrink:0, marginTop:9},
+    dutyNoX:{width:20, height:20, borderRadius:999, flexShrink:0, marginTop:2, display:"flex", alignItems:"center", justifyContent:"center", fontSize:10.5, fontWeight:800, color:"#fff", background:"#EF4444"},
+    dutyBox:{background:dark?"rgba(255,255,255,.03)":"#FFFFFF", border:`1.5px solid ${border}`, borderRadius:22, padding:"14px 16px"},
+    dutyBoxHead:{fontSize:15, fontWeight:800, marginBottom:12, display:"flex", alignItems:"center", gap:8},
+    dutyEx:{display:"grid", gridTemplateColumns:"repeat(2, minmax(0,1fr))", gap:"12px 18px"},
+    dutyExRow:{background:dark?"rgba(255,255,255,.04)":"#FFFFFF", borderRadius:14, padding:"9px 12px", border:`1px solid ${dark?"rgba(255,255,255,.08)":"#E6EEFB"}`},
+    dutyBoxIco:{width:30, height:30, borderRadius:10, display:"inline-flex", alignItems:"center", justifyContent:"center", background:dark?"rgba(255,255,255,.08)":"#fff", boxShadow:"0 2px 6px rgba(60,48,20,.08)"},
     dutyFlow:{display:"grid", gridTemplateColumns:"repeat(4, minmax(0,1fr))", gap:14},
     dutyStep:(c)=>({position:"relative", background:hexA(c,dark?.12:.07,dark), border:`1.5px solid ${hexA(c,dark?.35:.28,dark)}`, borderRadius:20, padding:"12px 13px", display:"flex", flexDirection:"column", gap:7}),
     dutyArrow:(c)=>({position:"absolute", right:-17, top:"50%", transform:"translateY(-50%)", width:20, height:20, borderRadius:"50%", background:c, color:"#fff", display:"flex", alignItems:"center", justifyContent:"center", fontSize:16, fontWeight:800, lineHeight:1, zIndex:2, boxShadow:`0 0 0 3px ${dark?surf:"#FFFDF8"}`}),
