@@ -2202,7 +2202,7 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
           <div style={t.wrap} className="rb-wrap">
             <div style={t.pageHead}>
               <div><div style={t.h1}><span style={t.h1Icon("#16A34A")}><PageIcon kind="record"/></span>บันทึกเหตุการณ์</div><div style={t.h1sub}>{fmtTH(todayISO())}</div></div>
-              <div style={{display:"flex", gap:8, flexWrap:"wrap", alignItems:"center"}} className="rb-recActs">
+              <div style={{display:"flex", gap:8, flexWrap:"wrap", alignItems:"center", marginRight:64}} className="rb-recActs rb-headBtn">
                 {(auth.role === "staff" || isAdmin) && <button onClick={()=>setShowDuty(true)} className="tap rb-dutyOpen" style={t.dutyOpenBtn} title="ดูหน้าที่พนักงาน CCTV"><Emo e="📋"/> หน้าที่พนักงาน</button>}
                 {(auth.role === "staff" || isAdmin) && <button onClick={()=>setGuide("record")} className="tap" style={{...t.dutyOpenBtn, borderColor:hex("#EC4899",.4), color:"#DB2777", background:hex("#EC4899",dark?.12:.07)}} title="วิธีใช้งานเว็บ"><Emo e="📖"/> คู่มือ</button>}
                 {auth.role === "staff" && (() => { const h = myHandover(); const sh = shiftNow(); return h
@@ -2737,15 +2737,35 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
                     <span style={{fontSize:12, color:t.dim}}>3 กะล่าสุด</span>
                   </div>
                   <div style={{display:"flex", gap:10, flexWrap:"wrap"}}>
-                    {slots.map(sl => { const hs = (handovers||[]).filter(h => h.key===sl.key); const ok = hs.length>0; const c = ok ? "#16A34A" : sl.now ? "#0EA5E9" : "#EF4444"; return (
-                      <div key={sl.key} style={{...t.hoRow, borderColor:hex(c,.35), background:hex(c, dark?.1:.05)}}>
+                    {slots.map(sl => {
+                      const hs = (handovers||[]).filter(h => h.key===sl.key); const ok = hs.length>0;
+                      const ls = (logs||[]).filter(l => l.date===sl.date && l.shift===sl.name);
+                      const probs = ls.filter(l => needsFix(l.status) || l.status==="เหตุการณ์อื่น");
+                      const empty = ls.length===0;
+                      const c = ok ? "#16A34A" : sl.now ? "#0EA5E9" : "#EF4444";
+                      return (
+                      <button key={sl.key} onClick={()=>{ setSFilter("all"); setFFilter("all"); setZFilter("all"); setByFilter("all"); setCamQ(""); setHistMode("day"); setHistDay(sl.date); setNav("history"); }}
+                              className="tap" title="ดูบันทึกของกะนี้" style={{...t.hoRow, borderColor:hex(c,.35), background:hex(c, dark?.08:.04), textAlign:"left", cursor:"pointer", fontFamily:"inherit", color:"inherit", display:"flex", flexDirection:"column", gap:8}}>
                         <div style={{display:"flex", justifyContent:"space-between", gap:8, alignItems:"center"}}>
-                          <b style={{fontSize:14}}>กะ{sl.name} <span style={{fontWeight:500, fontSize:12, color:t.dim}}>{fmtTH(sl.date).slice(0,5)}</span></b>
-                          <span style={{fontSize:12, fontWeight:700, color:c}}>{ok ? "✅ ส่งแล้ว" : sl.now ? "🕐 กำลังอยู่ในกะ" : "⚠️ ยังไม่ส่ง"}</span>
+                          <b style={{fontSize:14.5}}>กะ{sl.name} <span style={{fontWeight:500, fontSize:12, color:t.dim}}>{fmtTH(sl.date).slice(0,5)}</span></b>
+                          <span style={{fontSize:11.5, fontWeight:700, color:c, background:hex(c,.12), padding:"2px 9px", borderRadius:999, whiteSpace:"nowrap"}}>{ok ? "✓ ส่งกะแล้ว" : sl.now ? "อยู่ในกะ" : "ยังไม่ส่งกะ"}</span>
                         </div>
-                        {ok ? hs.map(h => <div key={h.id} style={{fontSize:12.5, marginTop:6, lineHeight:1.45}}>{h.by} · {h.at.slice(11)} · บันทึก {h.mine}{h.note && <div style={{color:t.dim, overflowWrap:"anywhere"}}>“{h.note}”</div>}</div>)
-                            : <div style={{fontSize:12.5, color:t.dim, marginTop:6}}>{sl.now ? "พนักงานกดส่งกะก่อนออกกะ" : "ไม่มีการกดส่งกะ"}</div>}
-                      </div>); })}
+                        <div style={{display:"flex", gap:6, flexWrap:"wrap"}}>
+                          <span style={t.hoStat(empty ? "#EF4444" : "#3B82F6")}><Emo e="📝"/> บันทึก {ls.length}</span>
+                          <span style={t.hoStat(probs.length ? "#F59E0B" : "#16A34A")}><Emo e={probs.length ? "⚠" : "✅"}/> {probs.length ? `พบปัญหา ${probs.length}` : "ไม่พบปัญหา"}</span>
+                        </div>
+                        {probs.length>0 && <div style={{display:"flex", gap:5, flexWrap:"wrap"}}>
+                          {probs.slice(0,3).map(l => <span key={l.id} style={{fontSize:11.5, fontFamily:mono, padding:"1px 7px", borderRadius:7, background:hex(stOf(l.status).dot,.12), color:stOf(l.status).dot}}>{l.cam||l.status}</span>)}
+                          {probs.length>3 && <span style={{fontSize:11.5, color:t.dim}}>+{probs.length-3}</span>}
+                        </div>}
+                        {empty && !sl.now && <div style={{fontSize:12.5, color:"#DC2626", fontWeight:600}}>❗ ไม่มีบันทึกในกะนี้เลย</div>}
+                        {ok ? hs.map(h => (
+                          <div key={h.id} style={{fontSize:12.5, lineHeight:1.5, borderTop:`1px dashed ${t.dim}33`, paddingTop:7}}>
+                            <span style={{color:t.dim}}>ส่งโดย</span> <b>{h.by}</b> · {h.at.slice(11)}
+                            {h.note && <div style={{marginTop:5, padding:"6px 9px", borderRadius:10, background:dark?"rgba(250,204,21,.12)":"#FFF8DD", overflowWrap:"anywhere"}}><Emo e="📌"/> ฝากกะถัดไป: {h.note}</div>}
+                          </div>))
+                          : !sl.now && <div style={{fontSize:12, color:t.dim}}>ไม่มีใครกดส่งกะ</div>}
+                      </button>); })}
                   </div>
                 </div>
               );
@@ -4713,6 +4733,7 @@ function mk(dark){
     gFaq:{border:`1px solid ${border}`, borderRadius:14, padding:"11px 14px", background:dark?"rgba(255,255,255,.03)":"#FFFFFF"},
     srOnly:{position:"absolute", opacity:0, width:1, height:1, margin:0, pointerEvents:"none"},
     rememberWarn:{display:"flex", alignItems:"flex-start", gap:8, marginTop:10, fontSize:12.5, lineHeight:1.5, color:dark?"#F9A8D4":"#9D174D", background:dark?"rgba(236,72,153,.12)":"#FFF1F7", border:`1px dashed ${dark?"rgba(236,72,153,.4)":"#F9C2DA"}`, borderRadius:14, padding:"8px 12px"},
+    hoStat:(c)=>({display:"inline-flex", alignItems:"center", gap:4, fontSize:12, fontWeight:700, color:c, background:hexA(c,.1,dark), padding:"3px 9px", borderRadius:999}),
     hoRow:{flex:"1 1 200px", minWidth:0, padding:"12px 14px", borderRadius:14, border:`1px solid ${border}`, background:surf2},
     modalBg:{position:"fixed", inset:0, background:"rgba(0,0,0,.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:100, padding:20},
     modalCard:{background:surf, borderRadius:18, padding:24, maxWidth:480, width:"100%", boxShadow:"0 20px 60px rgba(0,0,0,.3)"},
@@ -4828,7 +4849,7 @@ function mk(dark){
     migTitle:{fontWeight:700, fontSize:14, marginBottom:6, display:"flex", alignItems:"center", gap:6},
     migLine:{fontSize:12.5, color:text, lineHeight:1.6, marginTop:3},
     myPwBtn:{width:34, height:34, borderRadius:10, border:`1px solid ${border}`, background:surf, display:"flex", alignItems:"center", justifyContent:"center", fontSize:15, cursor:"pointer", flexShrink:0},
-    dutyOpenBtn:{display:"inline-flex", alignItems:"center", gap:6, padding:"9px 14px", borderRadius:12, border:`1px solid ${border}`, background:surf, color:text, fontFamily:"inherit", fontSize:13.5, fontWeight:600, cursor:"pointer", flexShrink:0, alignSelf:"flex-start", marginRight:64},
+    dutyOpenBtn:{display:"inline-flex", alignItems:"center", gap:6, padding:"9px 14px", borderRadius:12, border:`1px solid ${border}`, background:surf, color:text, fontFamily:"inherit", fontSize:13.5, fontWeight:600, cursor:"pointer", flexShrink:0, alignSelf:"flex-start"},
     dutyCols:{flexShrink:0, display:"grid", gridTemplateColumns:"1.12fr 1fr", gap:12, alignItems:"stretch"},
     dutyCol:{display:"flex", flexDirection:"column", gap:12, minWidth:0},
     dutyCard:{background:dark?surf:"#FFFDF8", borderRadius:26, width:"100%", maxWidth:1000, maxHeight:"94vh", overflowY:"auto", padding:14, boxShadow:"0 24px 60px rgba(30,40,80,.28)", display:"flex", flexDirection:"column", gap:12},
