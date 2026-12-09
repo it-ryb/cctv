@@ -3906,16 +3906,47 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
             <div style={{fontSize:12.5, color:t.dim, marginTop:6}}>{MA_TYPES[maForm.type].hint}</div>
             <div style={t.label}><Emo e="👤"/> ชื่อช่างที่มา</div>
             <input value={maForm.tech} onChange={e=>setMaForm({...maForm, tech:e.target.value})} placeholder="เช่น ช่างเอ, ช่างบี" style={t.input}/>
-            <div style={t.label}><Emo e="🔧"/> งานซ่อมที่ทำ <span style={{fontWeight:500}}>({maForm.jobs.length} งาน · แตะเพื่อเลือก)</span></div>
-            <div style={t.maJobPick}>
-              {maOpenJobs.length===0 && <span style={{color:t.dim, fontSize:13}}>ไม่มีงานซ่อมค้าง</span>}
-              {maOpenJobs.map(l=>{ const on = maForm.jobs.includes(l.id); const c = stOf(l.status).dot; return (
-                <button key={l.id} onClick={()=>setMaForm({...maForm, jobs: on ? maForm.jobs.filter(x=>x!==l.id) : [...maForm.jobs, l.id]})} className="tap"
-                  style={{...t.maJobBtn, borderColor:on?c:t.border, background:on?hex(c,dark?.16:.1):"transparent", color:on?c:t.text}}>
-                  {on ? "✓ " : ""}<b>{l.cam||l.zone}</b> <span style={{opacity:.75, fontSize:12}}>{l.status}</span>
-                </button>); })}
-            </div>
-            {maForm.jobs.length>0 && <label style={{display:"flex", gap:8, alignItems:"center", marginTop:10, fontSize:14, cursor:"pointer"}}><input type="checkbox" checked={maForm.closeJobs} onChange={e=>setMaForm({...maForm, closeJobs:e.target.checked})}/> ปิดงานที่เลือกเป็น <b style={{color:"#16A34A"}}>เสร็จแล้ว</b> (ลงวันที่เข้างาน)</label>}
+            {(() => {
+              const toggle = (id) => setMaForm(m => ({...m, jobs: m.jobs.includes(id) ? m.jobs.filter(x=>x!==id) : [...m.jobs, id]}));
+              const ageOf = (l) => Math.max(0, Math.round((new Date(todayISO()+"T00:00:00") - new Date(l.date+"T00:00:00"))/86400000));
+              const chosen = maOpenJobs.filter(l => maForm.jobs.includes(l.id));
+              const q = (maForm.q||"").trim().toLowerCase();
+              const list = maOpenJobs.filter(l => !q || [l.cam,l.zone,l.status,l.detail].join(" ").toLowerCase().includes(q))
+                                     .sort((x,y) => (maForm.jobs.includes(y.id)-maForm.jobs.includes(x.id)) || x.date.localeCompare(y.date));
+              const open = maForm.pickOpen ?? (maForm.jobs.length===0);
+              return <>
+                <div style={{...t.label, display:"flex", alignItems:"center", gap:6}}><Emo e="🔧"/> งานซ่อมที่ทำ
+                  <span style={{marginLeft:4, fontSize:12, fontWeight:700, color:"#fff", background:maForm.jobs.length?"#F59E0B":"#CBD5E1", borderRadius:999, padding:"1px 9px"}}>{maForm.jobs.length} งาน</span></div>
+                {chosen.length>0 && <div style={t.maChosen}>
+                  {chosen.map(l => { const c = stOf(l.status).dot; return (
+                    <span key={l.id} style={{...t.maChosenChip, borderColor:hex(c,.4), background:hex(c, dark?.16:.08)}}>
+                      <b style={{fontFamily:mono, fontSize:12.5}}>{l.cam||l.zone}</b><span style={{fontSize:11.5, color:c}}>{l.status}</span>
+                      <button type="button" onClick={()=>toggle(l.id)} className="tap" aria-label={`เอา ${l.cam||l.zone} ออก`} style={t.maChosenX}>✕</button>
+                    </span>); })}
+                </div>}
+                {!open
+                  ? <button type="button" onClick={()=>setMaForm({...maForm, pickOpen:true})} className="tap" style={t.maAddJob}><Emo e="➕"/> เพิ่ม / เปลี่ยนงานที่เลือก <span style={{opacity:.6}}>({maOpenJobs.length} งานค้าง)</span></button>
+                  : <div style={t.maPickBox}>
+                      <div style={{display:"flex", gap:8, alignItems:"center", padding:8, borderBottom:`1px solid ${t.border}`}}>
+                        <input value={maForm.q||""} onChange={e=>setMaForm({...maForm, q:e.target.value})} placeholder="🔍 ค้นหากล้อง / พื้นที่" style={{...t.input, padding:"8px 12px", fontSize:13.5, flex:1}}/>
+                        {maForm.jobs.length>0 && <button type="button" onClick={()=>setMaForm({...maForm, pickOpen:false, q:""})} className="tap" style={{...t.exportBtn, padding:"8px 14px"}}>เสร็จ</button>}
+                      </div>
+                      <div style={{maxHeight:230, overflowY:"auto"}}>
+                        {list.length===0 && <div style={{padding:16, textAlign:"center", color:t.dim, fontSize:13}}>{maOpenJobs.length ? "ไม่พบงานที่ค้นหา" : "ไม่มีงานซ่อมค้าง"}</div>}
+                        {list.map(l => { const on = maForm.jobs.includes(l.id); const c = stOf(l.status).dot; const d = ageOf(l); return (
+                          <label key={l.id} className="tap" style={{...t.maPickRow, background:on?hex("#F59E0B", dark?.12:.07):"transparent"}}>
+                            <input type="checkbox" checked={on} onChange={()=>toggle(l.id)} style={{width:18, height:18, accentColor:"#F59E0B", flexShrink:0}}/>
+                            <span style={{flex:1, minWidth:0}}>
+                              <b style={{fontFamily:mono, fontSize:13.5}}>{l.cam||l.zone}</b>
+                              <span style={{display:"block", fontSize:12, color:t.dim, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis"}}>{l.zone}{l.detail ? " · "+l.detail : ""}</span>
+                            </span>
+                            <span style={{fontSize:11.5, fontWeight:700, color:c, background:hex(c,.12), padding:"2px 8px", borderRadius:999, whiteSpace:"nowrap"}}>{l.status}</span>
+                            <span style={{fontSize:11.5, width:48, textAlign:"right", color: d>MA.fixDays ? "#DC2626" : t.dim, fontWeight: d>MA.fixDays ? 700 : 500}}>{d} วัน</span>
+                          </label>); })}
+                      </div>
+                    </div>}
+                {maForm.jobs.length>0 && <label style={{display:"flex", gap:8, alignItems:"center", marginTop:10, fontSize:14, cursor:"pointer"}}><input type="checkbox" checked={maForm.closeJobs} onChange={e=>setMaForm({...maForm, closeJobs:e.target.checked})}/> ปิดงานที่เลือกเป็น <b style={{color:"#16A34A"}}>เสร็จแล้ว</b> (ลงวันที่เข้างาน)</label>}
+              </>; })()}
             <div style={t.label}><Emo e="📝"/> สิ่งที่ทำ / ผลตรวจ</div>
             <textarea value={maForm.note} onChange={e=>setMaForm({...maForm, note:e.target.value})} rows={3} placeholder="เช่น เปลี่ยนสาย LAN กล้อง RM_SR3_2_002 · ตรวจ NVR ครบ 4 เครื่อง ปกติ" style={{...t.input, resize:"vertical", fontFamily:"inherit"}}/>
             <div style={t.label}><Emo e="📷"/> แนบรูป / รายงาน</div>
@@ -5051,6 +5082,12 @@ function mk(dark){
     maActs:{display:"flex", gap:8, alignItems:"center", flexWrap:"wrap", marginTop:12, paddingTop:12, borderTop:`1px dashed ${border}`},
     maTypeBtn:(o)=>{ const c=o.c, on=o.on; return ({padding:"6px 12px", borderRadius:10, fontSize:12.5, fontWeight:600, border:`1.5px solid ${on?c:border}`, background:on?hexA(c,dark?.16:.1,dark):"transparent", color:on?c:dim}); },
     maBtn:(o)=>{ const c=o.c, solid=o.solid; return ({padding:"8px 16px", borderRadius:11, fontSize:13.5, fontWeight:700, border:`1.5px solid ${solid?c:hexA(c,.45,dark)}`, background:solid?c:"transparent", color:solid?"#fff":c, display:"inline-flex", alignItems:"center", gap:6}); },
+    maChosen:{display:"flex", flexWrap:"wrap", gap:6, marginBottom:8},
+    maChosenChip:{display:"inline-flex", alignItems:"center", gap:6, padding:"4px 4px 4px 10px", borderRadius:999, border:"1.5px solid"},
+    maChosenX:{width:20, height:20, borderRadius:999, border:"none", background:"rgba(255,255,255,.8)", fontSize:10, fontWeight:800, cursor:"pointer", padding:0},
+    maAddJob:{width:"100%", padding:"10px", borderRadius:14, border:`1.5px dashed ${border}`, background:"transparent", color:text, fontFamily:"inherit", fontSize:13.5, fontWeight:600, cursor:"pointer"},
+    maPickBox:{border:`1.5px solid ${border}`, borderRadius:16, overflow:"hidden", background:surf},
+    maPickRow:{display:"flex", alignItems:"center", gap:10, padding:"9px 12px", borderBottom:`1px solid ${border}`, cursor:"pointer"},
     maJobPick:{display:"flex", flexWrap:"wrap", gap:7, maxHeight:210, overflowY:"auto", padding:4},
     maJobBtn:{padding:"7px 12px", borderRadius:11, border:"1.5px solid", fontSize:13, display:"inline-flex", gap:6, alignItems:"center"},
     dutyStep2:(c)=>({position:"relative", background:dark?`linear-gradient(180deg, ${hexA(c,.16,dark)}, rgba(255,255,255,.02) 90px)`:`linear-gradient(180deg, ${hexA(c,.11,dark)}, #FFFFFF 96px)`, border:`1.5px solid ${hexA(c,.28,dark)}`, borderRadius:22, padding:"16px 15px 13px", display:"flex", flexDirection:"column", gap:12, boxShadow:dark?"none":`0 6px 16px ${hexA(c,.10,dark)}`}),
