@@ -75,7 +75,7 @@
     .rb-filterBar{display:grid !important; grid-template-columns:repeat(2, minmax(0,1fr)) !important; gap:8px !important;}
     .rb-filterBar > *{width:100% !important; min-width:0 !important; max-width:none !important;}
     .rb-filterBar > .rb-hideM{display:none !important;}
-    .rb-filterBar > :first-child, .rb-filterBar > input:not([type="date"]), .rb-filterBar > button:last-child{grid-column:1 / -1;}
+    .rb-filterBar > :first-child, .rb-filterBar > input:not([type="date"]), .rb-filterBar > .rb-searchPill, .rb-filterBar > button:last-child, .rb-filterBar > .rb-pick:has(+ .rb-searchPill){grid-column:1 / -1;}
     .rb-dutyArrow{display:none !important;}
     .rb-dutyTitle{font-size:21px !important;}
     .rb-dutyOpen{margin-right:0 !important;}
@@ -189,7 +189,7 @@
   import { initializeApp } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-app.js";
   import { getFirestore, doc, setDoc, getDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js";
   import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged, setPersistence,
-           browserSessionPersistence, inMemoryPersistence, updatePassword, reauthenticateWithCredential, EmailAuthProvider } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js";
+           browserSessionPersistence, browserLocalPersistence, inMemoryPersistence, updatePassword, reauthenticateWithCredential, EmailAuthProvider } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js";
   const firebaseConfig = {
     apiKey: "AIzaSyCmeP1hFKsFGBHxTs3so6h4ngD1UsbQBr0",
     authDomain: "cctv-rayongboard.firebaseapp.com",
@@ -202,7 +202,8 @@
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
     const auth = getAuth(app);
-    // ล็อกอินอยู่แค่ในแท็บนี้ ปิดแอป/แท็บแล้วต้องล็อกอินใหม่ (เหมือนเดิม)
+    // ค่าเริ่มต้น: ล็อกอินอยู่แค่ในแท็บนี้ ปิดแอป/แท็บแล้วต้องล็อกอินใหม่
+    // ถ้าผู้ใช้ติ๊ก "อยู่ในระบบต่อ" (เครื่องส่วนตัว) จะเปลี่ยนเป็นจำไว้ในเครื่อง (ดู setStay)
     setPersistence(auth, browserSessionPersistence).catch(()=>{});
     // ชื่อผู้ใช้ → อีเมลภายใน (ไม่มีการส่งอีเมลจริง ใช้แค่เป็นรหัสบัญชีของ Firebase)
     const toEmail = (u) => String(u||"").trim().toLowerCase() + "@cctv.rayongboard.com";
@@ -217,6 +218,7 @@
     window.__fb = {
       db, ready: true, authReady: true,
       // ── ล็อกอิน (Firebase เก็บและตรวจรหัสผ่านเอง รหัสผ่านไม่อยู่ในฐานข้อมูลของเรา) ──
+      setStay: async (stay) => { try { await setPersistence(auth, stay ? browserLocalPersistence : browserSessionPersistence); } catch(e){} },
       signIn: async (u, pass) => {
         try { const c = await signInWithEmailAndPassword(auth, toEmail(u), pass); return { ok:true, uid:c.user.uid }; }
         catch(e){ return { ok:false, code:errCode(e) }; }
@@ -359,6 +361,7 @@ const BKKEY = "cctv_last_backup"; // วันที่ดาวน์โหล�
 const AUDIT_MAX = 1500;
 
 const AUTH_KEY = "cctv_auth_v1";
+const REMEMBER_KEY = "cctv_remember_v1"; // จำชื่อผู้ใช้ / อยู่ในระบบต่อ (ไม่เก็บรหัสผ่านเด็ดขาด รหัสให้เบราว์เซอร์จำเอง)
 const PKEY = "cctv_pw_v1";
 const UKEY = "cctv_users_v2";
 const FIX_BY = ["ช่างผู้รับเหมา (DD)", "IT"];
@@ -451,7 +454,8 @@ const AUTH_ERR = {
 function App() {
   const [dark, setDark] = useState(false);
   const [auth, setAuth] = useState(undefined); // undefined=loading, null=logged out
-  const [loginUser, setLoginUser] = useState("");
+  const [remember, setRemember] = useState(() => { try { return JSON.parse(localStorage.getItem(REMEMBER_KEY)) || { user:"", keepUser:false, stay:false }; } catch(e){ return { user:"", keepUser:false, stay:false }; } });
+  const [loginUser, setLoginUser] = useState(() => remember.keepUser ? (remember.user||"") : "");
   const [loginPass, setLoginPass] = useState("");
   const [loginErr, setLoginErr] = useState("");
   const [showPass, setShowPass] = useState(false);
@@ -692,7 +696,7 @@ function App() {
   useEffect(() => {
     trimImageCache(); // เครื่องที่มีสำเนารูปค้างเกินเพดาน ให้คืนพื้นที่ทันทีตอนเปิด
     // สถานะล็อกอิน: โหมดคลาวด์ให้ Firebase บอก (effect ด้านล่าง) · โหมดในเครื่องอ่านจาก sessionStorage
-    const localAuth = () => { try { const a = sessionStorage.getItem(AUTH_KEY); setAuth(a ? JSON.parse(a) : null); } catch(e){ setAuth(null); } };
+    const localAuth = () => { try { const a = sessionStorage.getItem(AUTH_KEY) || localStorage.getItem(AUTH_KEY); setAuth(a ? JSON.parse(a) : null); } catch(e){ setAuth(null); } };
     if (window.__fb && !isCloud()) localAuth();
     try { const p = localStorage.getItem(PKEY); if (p) { const o=JSON.parse(p); if(o&&o.admin&&o.mon) setPasswords(prev=>({...prev, ...o})); } } catch(e){}
     try { const us = localStorage.getItem(UKEY); if (us) { const o=JSON.parse(us); if(o&&typeof o==="object"&&o.admin) setAccounts(o); } } catch(e){}
@@ -742,7 +746,7 @@ function App() {
     let unsub = null, done = false;
     const start = () => {
       if (done) return; done = true;
-      if (!isCloud()) { try { const a = sessionStorage.getItem(AUTH_KEY); setAuth(a ? JSON.parse(a) : null); } catch(e){ setAuth(null); } return; }
+      if (!isCloud()) { try { const a = sessionStorage.getItem(AUTH_KEY) || localStorage.getItem(AUTH_KEY); setAuth(a ? JSON.parse(a) : null); } catch(e){ setAuth(null); } return; }
       unsub = window.__fb.onAuth((user) => {
         if (acctMigrating.current) return;           // กำลังย้ายบัญชีเดิม รอเขียนสิทธิ์ให้เสร็จก่อน
         const fromLogin = loginPending.current; loginPending.current = false;
@@ -1804,13 +1808,15 @@ function App() {
   const doLogin = async () => {
     const u = loginUser.trim().toLowerCase();
     if (!u || !loginPass) { setLoginErr("กรอกชื่อผู้ใช้และรหัสผ่าน"); return; }
+    // จำตัวเลือก (ชื่อผู้ใช้เท่านั้น ไม่เก็บรหัสผ่าน)
+    try { localStorage.setItem(REMEMBER_KEY, JSON.stringify({ user: remember.keepUser ? u : "", keepUser: remember.keepUser, stay: remember.stay })); } catch(e){}
     if (!isCloud()) {
       // โหมดในเครื่อง: ตรวจกับรหัสที่เคยเก็บไว้ในเครื่องนี้เท่านั้น
       const rec = accounts[u];
       if (!rec || !(passwords[u]||rec.pass) || (passwords[u]||rec.pass) !== loginPass) { setLoginErr(BAD_LOGIN); return; }
       const a = { user: u, role: rec.role, name: rec.name };
-      setAuth(a); try { sessionStorage.setItem(AUTH_KEY, JSON.stringify(a)); } catch(e){}
-      setLoginUser(""); setLoginPass(""); setLoginErr("");
+      setAuth(a); try { sessionStorage.setItem(AUTH_KEY, JSON.stringify(a)); if (remember.stay) localStorage.setItem(AUTH_KEY, JSON.stringify(a)); } catch(e){}
+      setLoginUser(remember.keepUser ? u : ""); setLoginPass(""); setLoginErr("");
       setNav(rec.role==="vendor" || rec.role==="viewer" ? "history" : "record");
       if (rec.role === "staff") setShowDuty(true);
       return;
@@ -1820,6 +1826,7 @@ function App() {
     // ระหว่างกดล็อกอิน ให้ฟังก์ชันนี้คุมเอง (onAuth ไม่ต้องแทรก) จะได้ซ่อมบัญชีที่ย้ายค้างได้
     acctMigrating.current = true;
     try {
+      if (window.__fb.setStay) await window.__fb.setStay(!!remember.stay);
       const r = await window.__fb.signIn(u, loginPass);
       if (r.ok) {
         const role = await window.__fb.getRole(r.uid);
@@ -1841,7 +1848,8 @@ function App() {
   };
   const doLogout = () => {
     if (isCloud()) window.__fb.signOut();
-    setAuth(null); try { sessionStorage.removeItem(AUTH_KEY); } catch(e){}
+    setAuth(null); try { sessionStorage.removeItem(AUTH_KEY); localStorage.removeItem(AUTH_KEY); } catch(e){}
+    if (remember.keepUser && remember.user) setLoginUser(remember.user);
   };
 
   const addRep = () => { const v=newRep.trim(); if(!v||reporters.includes(v))return; setReporters([...reporters,v]); setNewRep(""); setToast("เพิ่มพนักงานแล้ว"); setTimeout(()=>setToast(""),2000); };
@@ -1919,18 +1927,34 @@ function App() {
           <div style={t.loginKicker}>CCTV RAYONGBOARD</div>
           <div style={t.loginTitle}>เข้าสู่ระบบ <span style={{fontSize:24}}>🩵</span></div>
 
-          <div style={t.label}><Emo e="👤"/> ชื่อผู้ใช้</div>
-          <input value={loginUser} onChange={e=>{setLoginUser(e.target.value);setLoginErr("");}} onKeyDown={e=>{if(e.key==="Enter")doLogin();}} placeholder="ชื่อผู้ใช้" style={t.input} autoFocus/>
+          {/* ใช้ <form> + autocomplete มาตรฐาน: เบราว์เซอร์/ตัวจัดการรหัสผ่านจะเสนอ "บันทึกรหัสผ่าน" และกรอกให้อัตโนมัติ
+              แอปไม่เก็บรหัสผ่านเองเด็ดขาด */}
+          <form onSubmit={e=>{e.preventDefault(); doLogin();}} autoComplete="on" method="post" action="#">
+          <label htmlFor="rb-user" style={{...t.label, display:"flex", alignItems:"center", gap:6}}><Emo e="👤"/> ชื่อผู้ใช้</label>
+          <input id="rb-user" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} value={loginUser} onChange={e=>{setLoginUser(e.target.value);setLoginErr("");}} placeholder="ชื่อผู้ใช้" style={t.input} autoFocus={!loginUser}/>
 
-          <div style={{...t.label, marginTop:14}}><Emo e="🔒"/> รหัสผ่าน</div>
+          <label htmlFor="rb-pass" style={{...t.label, display:"flex", alignItems:"center", gap:6, marginTop:14}}><Emo e="🔒"/> รหัสผ่าน</label>
           <div style={{position:"relative"}}>
-            <input type={showPass?"text":"password"} value={loginPass} onChange={e=>{setLoginPass(e.target.value);setLoginErr("");}} onKeyDown={e=>{if(e.key==="Enter")doLogin();}} placeholder="รหัสผ่าน" style={t.input}/>
-            <button onClick={()=>setShowPass(!showPass)} className="tap" style={t.eyeBtn} title={showPass?"ซ่อนรหัสผ่าน":"ดูรหัสผ่าน"} aria-label={showPass?"ซ่อนรหัสผ่าน":"ดูรหัสผ่าน"}><CuteEye open={showPass}/></button>
+            <input id="rb-pass" name="password" autoComplete="current-password" type={showPass?"text":"password"} value={loginPass} onChange={e=>{setLoginPass(e.target.value);setLoginErr("");}} placeholder="รหัสผ่าน" style={t.input} autoFocus={!!loginUser}/>
+            <button type="button" onClick={()=>setShowPass(!showPass)} className="tap" style={t.eyeBtn} title={showPass?"ซ่อนรหัสผ่าน":"ดูรหัสผ่าน"} aria-label={showPass?"ซ่อนรหัสผ่าน":"ดูรหัสผ่าน"}><CuteEye open={showPass}/></button>
           </div>
+
+          {/* จำฉันไว้: ติ๊กเดียว = จำชื่อผู้ใช้ + อยู่ในระบบต่อ (ไม่เก็บรหัสผ่าน) */}
+          {(() => { const on = !!(remember.stay || remember.keepUser); return (
+          <div style={{display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, marginTop:14, flexWrap:"wrap"}}>
+            <label className="tap" style={{display:"inline-flex", alignItems:"center", gap:8, cursor:"pointer", userSelect:"none", fontSize:13.5, fontWeight:600}} title="จำชื่อผู้ใช้และอยู่ในระบบต่อ · ใช้เฉพาะเครื่องส่วนตัว">
+              <input type="checkbox" checked={on} onChange={e=>setRemember({...remember, keepUser:e.target.checked, stay:e.target.checked})} style={t.srOnly}/>
+              <span aria-hidden="true" style={{width:20, height:20, borderRadius:7, display:"flex", alignItems:"center", justifyContent:"center", fontSize:12, fontWeight:800, color:"#fff", transition:"all .15s",
+                    background: on ? "linear-gradient(135deg,#60A5FA,#2563EB)" : "transparent", border: on ? "none" : `1.5px solid ${t.dim}88`, boxShadow: on ? "0 2px 6px rgba(37,99,235,.3)" : "none"}}>{on ? "✓" : ""}</span>
+              จำฉันไว้
+            </label>
+            {on && <span style={{fontSize:11.5, color:t.dim}}><Emo e="💙"/> เฉพาะเครื่องส่วนตัวนะ</span>}
+          </div>); })()}
 
           {loginErr && <div style={t.loginErr}>{loginErr}</div>}
 
-          <button onClick={doLogin} disabled={loginBusy} className="tap" style={{...t.loginBtn, opacity:loginBusy?.6:1}}>{loginBusy ? "กำลังเข้าสู่ระบบ…" : "เข้าสู่ระบบ ✨"}</button>
+          <button type="submit" disabled={loginBusy} className="tap" style={{...t.loginBtn, opacity:loginBusy?.6:1}}>{loginBusy ? "กำลังเข้าสู่ระบบ…" : "เข้าสู่ระบบ ✨"}</button>
+          </form>
           <div style={t.loginHelp}><Emo e="💬"/> ลืมรหัสผ่าน ติดต่อทีมไอทีได้เลย</div>
           {showInstall && <button onClick={installApp} className="tap" style={t.installBtn}><Emo e="📲"/> ติดตั้งเป็นแอปในเครื่องนี้</button>}
         </div>
@@ -2324,17 +2348,21 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
                 <span style={{color:t.dim, fontSize:13}}>ถึง</span>
                 <input type="date" value={histTo} onChange={e=>setHistTo(e.target.value)} style={histTo?t.selectOn:t.select} title="ถึงวันที่"/>
               </>)}
-              {histMode==="month" && <Pick t={t} value={mFilter} onChange={setMFilter} style={mFilter!=="all"?t.selectOn:t.select} options={[["all","ทุกเดือน"], ...months.map(m=>[m, `${TH_M[+m.slice(5)-1]} ${+m.slice(0,4)+543}`])]}/>}
+              {histMode==="month" && <Pick t={t} value={mFilter} onChange={setMFilter} style={mFilter!=="all"?t.selectOn:t.select} options={[["all","ทุกเดือน","📅"], ...months.map(m=>[m, `${TH_M[+m.slice(5)-1]} ${+m.slice(0,4)+543}`])]}/>}
 
               <div style={t.filterDiv} className="rb-hideM"/>
 
-              <Pick t={t} multi allLabel="อาการ" minWidth={260} value={sFilter} onChange={setSFilter} style={sFilter!=="all"?t.selectOn:t.select} options={[["all","ทุกอาการที่แจ้ง"], ...["กล้องดับ","ภาพผิดปกติ","ปรับมุมกล้อง","ถอดกล้อง","กล้องสกปรก","เหตุการณ์อื่น","ปกติ"].map(k=>[k,k,stOf(k).emoji,stOf(k).dot])]}/>
+              <Pick t={t} multi allLabel="อาการ" minWidth={260} value={sFilter} onChange={setSFilter} style={sFilter!=="all"?t.selectOn:t.select} options={[["all","ทุกอาการที่แจ้ง","📹"], ...["กล้องดับ","ภาพผิดปกติ","ปรับมุมกล้อง","ถอดกล้อง","กล้องสกปรก","เหตุการณ์อื่น","ปกติ"].map(k=>[k,k,stOf(k).emoji,stOf(k).dot])]}/>
               <Pick t={t} multi allLabel="สถานะงาน" minWidth={260} value={fFilter} onChange={setFFilter} style={fFilter!=="all"?t.selectOn:t.select}
-                    options={[["all","ทุกงานซ่อม"], ...fFilter.split("|").filter(f=>f.startsWith("b:")).map(f=>[f, `ค้างตอนนี้: ${OPEN_SHORT[f.slice(2)]||f.slice(2)}`, stOf(f.slice(2)).emoji, stOf(f.slice(2)).dot]),
+                    options={[["all","ทุกงานซ่อม","🔧"], ...fFilter.split("|").filter(f=>f.startsWith("b:")).map(f=>[f, `ค้างตอนนี้: ${OPEN_SHORT[f.slice(2)]||f.slice(2)}`, stOf(f.slice(2)).emoji, stOf(f.slice(2)).dot]),
                               ["open","ยังไม่เสร็จ","⏳","#F97316"],["wait_repair","รอซ่อม","🔧","#F59E0B"],["wait_install","รอติดตั้งกลับ","🔌","#0EA5E9"],["wait_clean","รอทำความสะอาด","🧽","#A0784F"],["doing","กำลังดำเนินการ","🔵","#14B8A6"],["done","เสร็จแล้ว","✅","#16A34A"]]}/>
-              <Pick t={t} multi allLabel="พื้นที่" minWidth={260} value={zFilter} onChange={setZFilter} style={zFilter!=="all"?t.selectOn:t.select} options={[["all","ทุกพื้นที่"], ...ZONES.map(z=>[z,z,ZONE_EMOJI[z],ZONE_COLOR[z]||"#64748B"])]}/>
-              <Pick t={t} multi allLabel="ผู้รายงาน" minWidth={260} value={byFilter} onChange={setByFilter} style={byFilter!=="all"?t.selectOn:t.select} options={[["all","ทุกผู้รายงาน"], ...byOpts.map(r=>[r,r,"👤","#6366F1"])]}/>
-              <input value={camQ} onChange={e=>setCamQ(e.target.value)} placeholder="ค้นหาชื่อกล้อง" style={{...(camQ?t.selectOn:t.select), width:170, fontFamily:camQ?mono:"inherit"}}/>
+              <Pick t={t} multi allLabel="พื้นที่" minWidth={260} value={zFilter} onChange={setZFilter} style={zFilter!=="all"?t.selectOn:t.select} options={[["all","ทุกพื้นที่","📍"], ...ZONES.map(z=>[z,z,ZONE_EMOJI[z],ZONE_COLOR[z]||"#64748B"])]}/>
+              <Pick t={t} multi allLabel="ผู้รายงาน" minWidth={260} value={byFilter} onChange={setByFilter} style={byFilter!=="all"?t.selectOn:t.select} options={[["all","ทุกผู้รายงาน","👤"], ...byOpts.map(r=>[r,r,"👤","#6366F1"])]}/>
+              <span style={t.searchPill} className="rb-searchPill">
+                <span style={{position:"absolute", left:14, top:"50%", transform:"translateY(-50%)", pointerEvents:"none", display:"flex", opacity:.8}}><Emo e="🔍"/></span>
+                <input value={camQ} onChange={e=>setCamQ(e.target.value)} placeholder="ค้นหาชื่อกล้อง" style={{...(camQ?t.selectOn:t.select), width:"100%", paddingLeft:38, fontFamily:camQ?mono:"inherit"}}/>
+                {camQ && <button type="button" onClick={()=>setCamQ("")} className="tap" aria-label="ล้างคำค้น" style={{position:"absolute", right:8, top:"50%", transform:"translateY(-50%)", width:22, height:22, borderRadius:999, border:"none", background:"rgba(0,0,0,.08)", fontSize:11, cursor:"pointer"}}>✕</button>}
+              </span>
 
               {jobMode && selectableIds.length>0 && (<>
                 <div style={t.filterDiv} className="rb-hideM"/>
@@ -2583,7 +2611,7 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
                   <button onClick={()=>setDashMode("day")} className="tap" style={dashMode==="day"?t.dashTgOn:t.dashTg}>รายวัน</button>
                 </div>
                 {dashMode==="month"
-                  ? <Pick t={t} value={mFilter} onChange={setMFilter} style={t.select} options={[["all","ทุกเดือน"], ...months.map(m=>[m, `${TH_M[+m.slice(5)-1]} ${+m.slice(0,4)+543}`])]}/>
+                  ? <Pick t={t} value={mFilter} onChange={setMFilter} style={t.select} options={[["all","ทุกเดือน","📅"], ...months.map(m=>[m, `${TH_M[+m.slice(5)-1]} ${+m.slice(0,4)+543}`])]}/>
                   : <input type="date" value={dayFilter} onChange={e=>setDayFilter(e.target.value)} style={t.select}/>
                 }
                 <button onClick={exportX} className="tap" style={t.exportBtn}><Emo e="⬇"/> ส่งออก Excel</button>
@@ -4265,12 +4293,13 @@ function mk(dark){
     miniDate:{fontSize:11.5, color:dim, fontFamily:mono, flexShrink:0},
     miniMeta:{fontSize:13, color:dim, marginTop:4, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis"},
 
-    select:{padding:"11px 14px", borderRadius:11, border:`1px solid ${border}`, background:surf, color:text, fontSize:13, outline:"none"},
+    select:{padding:"10px 16px", borderRadius:999, border:`1.5px solid ${border}`, background:surf, color:text, fontSize:13, fontWeight:500, outline:"none"},
     exportBtn:{padding:"11px 17px", borderRadius:11, border:`1px solid ${accent}`, background:hexA(accent,dark?.13:.1,dark), color:accentTxt, fontSize:13, fontWeight:700, whiteSpace:"nowrap"},
-    filterBar:{display:"flex", alignItems:"center", gap:9, flexWrap:"wrap", background:surf, border:`1px solid ${border}`, borderRadius:15, padding:"12px 14px", marginBottom:16, boxShadow:shadow},
+    filterBar:{display:"flex", alignItems:"center", gap:9, flexWrap:"wrap", background:dark?surf:"linear-gradient(135deg,#FFFFFF 0%,#FBF8FF 55%,#F3F9FF 100%)", border:`1.5px solid ${border}`, borderRadius:22, padding:"12px 14px", marginBottom:16, boxShadow:shadow},
+    searchPill:{position:"relative", flex:"1 1 180px", minWidth:160, maxWidth:280},
     filterDiv:{width:1, height:26, background:border, margin:"0 3px"},
-    selectOn:{padding:"11px 14px", borderRadius:11, border:`1px solid ${accent}`, background:hexA(accent,dark?.16:.09,dark), color:accentTxt, fontSize:13, fontWeight:600, outline:"none"},
-    clearFilter:{padding:"11px 14px", borderRadius:11, border:`1px solid ${hexA("#EF4444",.3,dark)}`, background:"transparent", color:"#EF4444", fontSize:13, fontWeight:600, marginLeft:"auto"},
+    selectOn:{padding:"10px 16px", borderRadius:999, border:`1.5px solid ${accent}`, background:hexA(accent,dark?.16:.09,dark), color:accentTxt, fontSize:13, fontWeight:600, outline:"none"},
+    clearFilter:{padding:"10px 16px", borderRadius:999, border:`1px solid ${hexA("#EF4444",.3,dark)}`, background:"transparent", color:"#EF4444", fontSize:13, fontWeight:600, marginLeft:"auto"},
     sortTag:{color:accent, fontSize:10.5, fontWeight:700, background:hexA(accent,dark?.16:.1,dark), padding:"2px 7px", borderRadius:7, marginLeft:5, whiteSpace:"nowrap"},
     pager:{display:"flex", alignItems:"center", justifyContent:"space-between", gap:14, marginTop:14, flexWrap:"wrap"},
     pageBtn:{padding:"9px 14px", borderRadius:11, border:`1px solid ${border}`, background:surf, color:text, fontSize:14, fontWeight:600},
@@ -4446,6 +4475,13 @@ function mk(dark){
     chipBar:{display:"flex", alignItems:"center", gap:7, flexWrap:"wrap", margin:"-6px 0 14px", padding:"0 4px"},
     fChip:{display:"inline-flex", alignItems:"center", gap:6, padding:"4px 4px 4px 10px", borderRadius:999, border:"1px solid", fontSize:12.5, fontWeight:600},
     fChipX:{width:20, height:20, borderRadius:999, border:"none", background:"rgba(255,255,255,.7)", fontSize:10.5, fontWeight:800, cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", padding:0},
+    rememberRow:{display:"grid", gridTemplateColumns:"minmax(0,1fr)", gap:8, marginTop:16},
+    rememberOpt:{position:"relative", display:"flex", alignItems:"center", gap:10, padding:"8px 12px", borderRadius:16, border:"1.5px solid", cursor:"pointer", userSelect:"none", transition:"background .15s, border-color .15s", minWidth:0},
+    rememberIco:{width:32, height:32, borderRadius:11, display:"flex", alignItems:"center", justifyContent:"center", fontSize:15, flexShrink:0},
+    rememberSw:{width:36, height:20, borderRadius:999, flexShrink:0, position:"relative", transition:"background .15s"},
+    rememberKnob:{position:"absolute", top:2, left:2, width:16, height:16, borderRadius:999, background:"#fff", boxShadow:"0 1px 3px rgba(0,0,0,.25)", transition:"transform .15s"},
+    srOnly:{position:"absolute", opacity:0, width:1, height:1, margin:0, pointerEvents:"none"},
+    rememberWarn:{display:"flex", alignItems:"flex-start", gap:8, marginTop:10, fontSize:12.5, lineHeight:1.5, color:dark?"#F9A8D4":"#9D174D", background:dark?"rgba(236,72,153,.12)":"#FFF1F7", border:`1px dashed ${dark?"rgba(236,72,153,.4)":"#F9C2DA"}`, borderRadius:14, padding:"8px 12px"},
     hoRow:{flex:"1 1 200px", minWidth:0, padding:"12px 14px", borderRadius:14, border:`1px solid ${border}`, background:surf2},
     modalBg:{position:"fixed", inset:0, background:"rgba(0,0,0,.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:100, padding:20},
     modalCard:{background:surf, borderRadius:18, padding:24, maxWidth:480, width:"100%", boxShadow:"0 20px 60px rgba(0,0,0,.3)"},
@@ -4456,9 +4492,9 @@ function mk(dark){
     lineSummaryBtn:{width:"100%", padding:"13px", borderRadius:12, border:"none", background:"linear-gradient(135deg,#06C755,#04A344)", color:"#fff", fontSize:14.5, fontWeight:600, marginBottom:16, boxShadow:`0 4px 14px ${hexA("#06C755",.28,dark)}`},
     copyBtn:{padding:"15px 26px", borderRadius:14, border:"none", background:"linear-gradient(135deg,#06C755,#04A344)", color:"#fff", fontSize:15.5, fontWeight:600, boxShadow:`0 6px 20px ${hexA("#06C755",.3,dark)}`},
     dashExport:{padding:"15px 26px", borderRadius:14, border:`1px solid ${border}`, background:surf, color:text, fontSize:15.5, fontWeight:600},
-    dashToggle:{display:"flex", gap:3, padding:3, borderRadius:11, background:dark?"rgba(255,255,255,.05)":"#F1ECDD", border:`1px solid ${border}`},
-    dashTg:{padding:"8px 14px", borderRadius:8, border:"none", background:"transparent", color:dim, fontSize:13, fontWeight:600},
-    dashTgOn:{padding:"8px 14px", borderRadius:8, border:"none", background:surf, color:accentTxt, fontSize:13, fontWeight:700, boxShadow:dark?"none":"0 1px 3px rgba(60,50,20,.1)"},
+    dashToggle:{display:"flex", gap:3, padding:3, borderRadius:999, background:dark?"rgba(255,255,255,.05)":"#F1ECDD", border:`1px solid ${border}`},
+    dashTg:{padding:"8px 15px", borderRadius:999, border:"none", background:"transparent", color:dim, fontSize:13, fontWeight:600},
+    dashTgOn:{padding:"8px 15px", borderRadius:999, border:"none", background:surf, color:accentTxt, fontSize:13, fontWeight:700, boxShadow:dark?"none":"0 1px 3px rgba(60,50,20,.1)"},
     shiftGrid:{display:"grid", gridTemplateColumns:"repeat(3, minmax(0,1fr))", gap:10},
     shiftCard:{padding:"14px 10px", borderRadius:13, border:`1px solid ${border}`, background:"transparent", display:"flex", flexDirection:"column", alignItems:"center", gap:5},
     shiftCardOn:{padding:"14px 10px", borderRadius:13, border:`1.5px solid ${accent}`, background:hexA(accent,dark?.14:.09,dark), display:"flex", flexDirection:"column", alignItems:"center", gap:5},
