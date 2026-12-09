@@ -1997,7 +1997,7 @@ function App() {
   const ALL_NAV = [["record","📝","บันทึก","all"],["history","📋","ประวัติ","all"],["dash","📊","แดชบอร์ด","all"],["ma","📄","บันทึก MA","admin"],["cams","📹","จัดการกล้อง","admin"],["staff","👥","จัดการพนักงาน","admin"]];
   const isAdmin = auth && auth.role === "admin";
   // โหมดจัดการงาน: โผล่เฉพาะผู้ดูแล และเฉพาะตอนกรองเป็นงานที่ยังไม่เสร็จ
-  const jobMode = isAdmin && fFilter!=="all" && fFilter.split("|").every(f => ["open","wait_repair","wait_install","wait_clean","doing"].includes(f) || f.startsWith("b:"));
+  const jobMode = (isAdmin || isVendor) && fFilter!=="all" && fFilter.split("|").every(f => ["open","wait_repair","wait_install","wait_clean","doing"].includes(f) || f.startsWith("b:"));
   const canSeeIp = isAdmin || isVendor; // ช่างต้องใช้ IP เข้าไปตรวจกล้อง
   // ─────────── บันทึก MA ───────────
   const maPending = maVisits.filter(v => v.status === "pending").length;
@@ -2470,7 +2470,17 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
                     </span>))}
                 </div>);
             })()}
-            {jobMode && jobSel.length>0 && (
+            {jobMode && isVendor && jobSel.length>0 && (
+              <div style={{...t.bulkBar, display:"flex", alignItems:"center", gap:12, flexWrap:"wrap"}}>
+                <div style={{flex:"1 1 220px"}}>
+                  <div style={t.bulkTitle}>เลือกไว้ {jobSel.length} งาน</div>
+                  <div style={{fontSize:12.5, color:t.dim, marginTop:2}}>ปิดงานทั้งหมดในบันทึก MA ครั้งเดียว · ไอทีตรวจแล้วกดยืนยัน</div>
+                </div>
+                <button onClick={()=>setJobSel([])} className="tap" style={{...t.dashExport, flex:"0 0 auto"}}>ยกเลิก</button>
+                <button onClick={()=>{ const ids = [...jobSel]; setJobSel([]); setNav("ma"); openMaForm(ids); }} className="tap" style={{...t.submit, marginTop:0, width:"auto", padding:"11px 20px"}}><Emo e="📄"/> ปิดงาน {jobSel.length} รายการ ผ่านบันทึก MA</button>
+              </div>
+            )}
+            {jobMode && !isVendor && jobSel.length>0 && (
               <div style={t.bulkBar}>
                 <div style={t.bulkTitle}>เลือกไว้ {jobSel.length} งาน</div>
                 <div style={t.bulkRow}>
