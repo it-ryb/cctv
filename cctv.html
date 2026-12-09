@@ -65,6 +65,7 @@
     .rb-camStats{grid-template-columns:repeat(2, minmax(0,1fr)) !important;}
     .rb-hideOnM{display:none !important;}
     .rb-gBody{grid-template-columns:minmax(0,1fr) !important; gap:14px !important;}
+    .rb-gWhy{grid-template-columns:minmax(0,1fr) !important;}
     .rb-bkBanner{padding:11px 13px !important; gap:10px !important;}
     .rb-bkBanner > button{width:100%; justify-content:center;}
     .rb-okGrid{grid-template-columns:minmax(0,1fr) !important; gap:8px !important;}
@@ -495,6 +496,8 @@ function App() {
   const [handovers, setHandovers] = useState([]); // บันทึกส่งกะ
   const [auditBox, setAuditBox] = useState(null); // หน้าต่างประวัติการแก้ไข {q}
   const [camView, setCamView] = useState("");     // หน้ารายตัวกล้อง
+  const [clockTick, setClockTick] = useState(Date.now());
+  const [hoSnooze, setHoSnooze] = useState("");   // กด "ไว้ทีหลัง" แล้วไม่เตือนซ้ำในกะนั้น
   const [guide, setGuide] = useState(null);       // คู่มือการใช้งาน (เก็บแท็บที่เปิด)
   const [hoBox, setHoBox] = useState(null);       // หน้าต่างส่งกะ
   const [reportBox, setReportBox] = useState(null); // หน้าต่างเลือกเดือนรายงาน MA
@@ -629,6 +632,7 @@ function App() {
         setDateVal(roll); setDayFilter(roll); setHistDay(roll); setBulkDate(roll); setJobDate(roll);
       }
       if (timeAuto.current) setTimeVal(v => v ? nowHM() : v);
+      setClockTick(Date.now());   // ให้แถบเตือนส่งกะอัปเดตนาทีที่เหลือ
     };
     const iv = setInterval(tick, 20000); if (iv && iv.unref) iv.unref();
     const onVis = () => { if (document.visibilityState === "visible") tick(); };
@@ -2071,6 +2075,17 @@ function App() {
     }, "ยกเลิกการส่งกะ");
   };
 
+  // เตือนส่งกะ: 30 นาทีสุดท้ายของกะ (เช้าจบ 15:00 · บ่าย 23:00 · ดึก 07:00) ถ้ายังไม่มีใครส่ง
+  const hoDue = (() => {
+    if (!auth || auth.role!=="staff") return null;
+    const sh = shiftNow(); if (myHandover()) return null;
+    const d = new Date(clockTick); const mins = d.getHours()*60 + d.getMinutes();
+    const end = sh.name==="เช้า" ? 15*60 : sh.name==="บ่าย" ? 23*60 : 7*60;
+    let left = end - mins; if (left < -60) left += 24*60;
+    if (left > 30 || left < -60) return null;   // เตือนตั้งแต่ 30 นาทีก่อนจบ ถึง 1 ชม. หลังจบ
+    return { ...sh, left };
+  })();
+
   // ── รายงาน MA รายเดือน (เปิดหน้าพิมพ์ → บันทึกเป็น PDF) ──
   const maReportMonths = () => {
     const set = new Set([todayISO().slice(0,7)]);
@@ -2226,6 +2241,17 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
                   : <button onClick={()=>openHandover()} className="tap" style={{...t.dutyOpenBtn, borderColor:hex("#14B8A6",.45), color:"#0F9488", background:hex("#14B8A6",dark?.14:.08)}}><Emo e="🤝"/> ส่งกะ{sh.name}</button>; })()}
               </div>
             </div>
+            {hoDue && hoSnooze!==hoDue.key && (
+              <div style={t.hoDue} className="rb-hoDue">
+                <span style={{fontSize:26, flexShrink:0}}><Emo e="⏰"/></span>
+                <div style={{flex:1, minWidth:0}}>
+                  <b style={{fontSize:15}}>{hoDue.left > 0 ? `อีก ${hoDue.left} นาทีหมดกะ${hoDue.name}` : `หมดกะ${hoDue.name}แล้ว`} · ยังไม่ได้ส่งกะ</b>
+                  <div style={{fontSize:12.5, opacity:.85, marginTop:2}}>ตรวจภาพทุกกล้อง บันทึกให้ครบ ส่งสรุป LINE แล้วกดส่งกะก่อนลุกนะ</div>
+                </div>
+                <button onClick={()=>openHandover()} className="tap" style={t.hoDueBtn}><Emo e="🤝"/> ส่งกะเลย</button>
+                <button onClick={()=>setHoSnooze(hoDue.key)} className="tap" style={{border:"none", background:"transparent", fontFamily:"inherit", fontSize:12.5, color:"inherit", opacity:.7, cursor:"pointer", textDecoration:"underline"}}>ไว้ทีหลัง</button>
+              </div>
+            )}
             <div style={t.recGrid} className="rb-recGrid">
               {/* ฟอร์มซ้าย */}
               <div style={t.panel}>
@@ -3757,15 +3783,22 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
             tip:"สรุปจะดึงเฉพาะที่บันทึกในระบบ ถ้าบันทึกไม่ครบ สรุปก็ไม่ครบ",
             go:["ไปหน้าบันทึก", ()=>setNav("record")] },
           { k:"handover", ic:"🤝", c:"#14B8A6", name:"ส่งกะ", title:"ส่งกะก่อนออกงาน",
+            why:[
+              ["👤","รู้ว่าใครดูแลกะนี้","ถ้ามีเหตุย้อนหลัง ตอบได้ว่าใครเห็น ใครแจ้ง"],
+              ["📌","เรื่องค้างไม่หลุด","ฝากกะถัดไปเป็นข้อความ ไม่ต้องบอกปากเปล่า"],
+              ["✅","ทวนงานก่อนลุก","ต้องติ๊กครบ 3 ข้อ ถึงจะส่งได้"],
+              ["📊","ไอทีเห็นทันที","แดชบอร์ดบอกว่ากะไหนไม่ส่ง / ไม่มีบันทึก"]],
+            after:[<>กะถัดไป: เปิด <b>แดชบอร์ด</b> อ่าน <b>ฝากกะถัดไป</b> ก่อนเริ่มงาน</>, <>กดส่งผิด แตะปุ่ม <b>ส่งกะแล้ว</b> เพื่อแก้ไขหรือยกเลิกได้</>],
             mock: <div style={t.gMock}>
               <div style={{...t.gMockBtn("#14B8A6"), background:hex("#14B8A6",.12), color:"#0F9488"}}><Emo e="🤝"/> ส่งกะดึก</div>
               {["เปิดดูภาพครบทุกกล้องแล้ว","บันทึกกล้องที่มีปัญหาครบแล้ว","แจ้งเรื่องที่ต้องดูต่อให้กะถัดไปแล้ว"].map(x=>
                 <div key={x} style={{display:"flex", alignItems:"center", gap:8, fontSize:13, marginTop:7}}><span style={t.gCheck}>✓</span>{x}</div>)}
             </div>,
             steps:[
-              <>เก็บห้อง เช็ดโต๊ะ-จอ ชาร์จวิทยุ ให้เรียบร้อย</>,
+              <>ก่อนออกกะ 10–15 นาที <b>ไล่ดูภาพทุกกล้อง</b>อีกรอบ บันทึกที่ยังขาดให้ครบ</>,
+              <><b>คัดลอกสรุป</b> ส่งกลุ่ม LINE แล้วเก็บห้อง เช็ดโต๊ะ-จอ ชาร์จวิทยุ</>,
               <>หน้าบันทึก กดปุ่ม <b><Emo e="🤝"/> ส่งกะ</b></>,
-              <>ติ๊กเช็ก <b>ให้ครบ 3 ข้อ</b> (ไม่ครบกดส่งไม่ได้)</>,
+              <>เลือก <b>ชื่อตัวเอง</b> แล้วติ๊กเช็ก <b>ให้ครบ 3 ข้อ</b> (ไม่ครบกดส่งไม่ได้)</>,
               <>มีเรื่องฝากกะถัดไป พิมพ์ไว้ในช่อง <b>ฝากกะถัดไป</b> แล้วกด <b>ยืนยันส่งกะ</b></>],
             tip:"ส่งแล้วปุ่มจะเปลี่ยนเป็นสีเขียว “ส่งกะแล้ว” ไอทีเห็นในแดชบอร์ดทันที",
             go:["เปิดหน้าส่งกะ", ()=>{ setNav("record"); setTimeout(openHandover, 50); }], staffOnlyGo:true },
@@ -3800,6 +3833,18 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
                 <span style={{width:38, height:38, borderRadius:13, display:"flex", alignItems:"center", justifyContent:"center", fontSize:18, background:hex(cur.c,.14)}}><Emo e={cur.ic}/></span>
                 <b style={{fontSize:18}}>{cur.title}</b>
               </div>
+              {cur.why && (
+                <div style={{marginBottom:16}}>
+                  <div style={{fontSize:13, fontWeight:800, color:cur.c, marginBottom:8}}><Emo e="💡"/> ทำไมต้องทำ</div>
+                  <div style={{display:"grid", gridTemplateColumns:"repeat(2, minmax(0,1fr))", gap:8}} className="rb-gWhy">
+                    {cur.why.map(([e,h,d]) => (
+                      <div key={h} style={{display:"flex", gap:9, alignItems:"flex-start", padding:"10px 11px", borderRadius:14, background:hex(cur.c, dark?.1:.06), border:`1px solid ${hex(cur.c,.22)}`}}>
+                        <span style={{width:30, height:30, borderRadius:10, background:"#fff", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0, fontSize:15}}><Emo e={e}/></span>
+                        <div style={{minWidth:0}}><div style={{fontSize:13.5, fontWeight:700}}>{h}</div><div style={{fontSize:12.5, color:t.dim, lineHeight:1.45}}>{d}</div></div>
+                      </div>))}
+                  </div>
+                  <div style={{fontSize:13, fontWeight:800, color:cur.c, margin:"16px 0 0"}}><Emo e="📝"/> ขั้นตอน</div>
+                </div>)}
               {cur.faq ? (
                 <div style={{display:"grid", gap:8}}>
                   {cur.faq.map(([q,a]) => (
@@ -3821,6 +3866,7 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
                           <span style={{width:24, height:24, borderRadius:999, flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center", fontSize:12.5, fontWeight:800, color:"#fff", background:cur.c, marginTop:1}}>{i+1}</span>
                           <span>{st}</span></li>))}
                     </ol>
+                    {cur.after && <div style={{marginTop:12, display:"grid", gap:6}}>{cur.after.map((x,i)=><div key={i} style={{display:"flex", gap:8, fontSize:13.5, lineHeight:1.55}}><span style={{color:cur.c, fontWeight:800}}>→</span><span>{x}</span></div>)}</div>}
                     {cur.tip && <div style={{...t.gTip, background:hex(cur.c, dark?.12:.07), borderColor:hex(cur.c,.3)}}><span style={{fontSize:16}}><Emo e="💡"/></span><span>{cur.tip}</span></div>}
                     {cur.go && (!cur.staffOnlyGo || auth.role==="staff") && <button onClick={()=>{ setGuide(null); cur.go[1](); }} className="tap" style={{...t.gGo, background:`linear-gradient(135deg, ${cur.c}, ${cur.c}cc)`}}>{cur.go[0]} →</button>}
                   </div>
@@ -4780,6 +4826,8 @@ function mk(dark){
     rememberWarn:{display:"flex", alignItems:"flex-start", gap:8, marginTop:10, fontSize:12.5, lineHeight:1.5, color:dark?"#F9A8D4":"#9D174D", background:dark?"rgba(236,72,153,.12)":"#FFF1F7", border:`1px dashed ${dark?"rgba(236,72,153,.4)":"#F9C2DA"}`, borderRadius:14, padding:"8px 12px"},
     hoStat:(c)=>({display:"inline-flex", alignItems:"center", gap:4, fontSize:12, fontWeight:700, color:c, background:hexA(c,.1,dark), padding:"3px 9px", borderRadius:999}),
     hoAct:(c)=>({display:"inline-flex", alignItems:"center", gap:4, padding:"5px 10px", borderRadius:999, border:`1px solid ${hexA(c,.35,dark)}`, background:hexA(c,.07,dark), color:c, fontSize:12, fontWeight:700, fontFamily:"inherit", cursor:"pointer"}),
+    hoDue:{display:"flex", alignItems:"center", gap:12, flexWrap:"wrap", padding:"13px 16px", borderRadius:18, marginBottom:16, color:dark?"#99F6E4":"#115E59", background:dark?"rgba(20,184,166,.14)":"linear-gradient(135deg,#E6FBF7,#F0F7FF)", border:`1.5px solid ${dark?"rgba(20,184,166,.4)":"#9BE3D6"}`, boxShadow:"0 6px 16px rgba(20,184,166,.12)", animation:"fade .3s"},
+    hoDueBtn:{padding:"10px 18px", borderRadius:999, border:"none", fontFamily:"inherit", fontSize:14, fontWeight:700, color:"#fff", cursor:"pointer", background:"linear-gradient(135deg,#2DD4BF,#0F9488)", boxShadow:"0 4px 10px rgba(15,148,136,.3)", display:"inline-flex", alignItems:"center", gap:6},
     hoRow:{flex:"1 1 200px", minWidth:0, padding:"12px 14px", borderRadius:14, border:`1px solid ${border}`, background:surf2},
     modalBg:{position:"fixed", inset:0, background:"rgba(0,0,0,.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:100, padding:20},
     modalCard:{background:surf, borderRadius:18, padding:24, maxWidth:480, width:"100%", boxShadow:"0 20px 60px rgba(0,0,0,.3)"},
