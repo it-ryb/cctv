@@ -63,6 +63,10 @@
     .rb-dutyFlow{grid-template-columns:minmax(0,1fr) !important;}
     .rb-maSum{grid-template-columns:minmax(0,1fr) !important; gap:10px !important;}
     .rb-camStats{grid-template-columns:repeat(2, minmax(0,1fr)) !important;}
+    .rb-hideOnM{display:none !important;}
+    .rb-gBody{grid-template-columns:minmax(0,1fr) !important; gap:14px !important;}
+    .rb-bkBanner{padding:11px 13px !important; gap:10px !important;}
+    .rb-bkBanner > button{width:100%; justify-content:center;}
     .rb-okGrid{grid-template-columns:minmax(0,1fr) !important; gap:8px !important;}
     .rb-recActs{width:100%;}
     .rb-actCams{display:none !important;}
@@ -491,9 +495,11 @@ function App() {
   const [handovers, setHandovers] = useState([]); // บันทึกส่งกะ
   const [auditBox, setAuditBox] = useState(null); // หน้าต่างประวัติการแก้ไข {q}
   const [camView, setCamView] = useState("");     // หน้ารายตัวกล้อง
+  const [guide, setGuide] = useState(null);       // คู่มือการใช้งาน (เก็บแท็บที่เปิด)
   const [hoBox, setHoBox] = useState(null);       // หน้าต่างส่งกะ
   const [reportBox, setReportBox] = useState(null); // หน้าต่างเลือกเดือนรายงาน MA
   const [lastBackup, setLastBackup] = useState(() => { try { return localStorage.getItem(BKKEY) || ""; } catch(e){ return ""; } });
+  const [backupMeta, setBackupMeta] = useState({});  // วันที่สำรองล่าสุดบนคลาวด์ (แชร์ทุกเครื่อง: โหลดที่ PC แล้วมือถือไม่ต้องเตือน)
   const [maForm, setMaForm] = useState(null);      // ฟอร์มลงบันทึก MA (null = ปิด)
   const [newRep, setNewRep] = useState("");
   const [editIdx, setEditIdx] = useState(-1);
@@ -853,7 +859,7 @@ function App() {
   const cloudSeen = React.useRef({}); // key -> true เมื่อได้รับ snapshot แรกจาก cloud แล้ว
   const allowClear = React.useRef({}); // key -> true เฉพาะตอนผู้ใช้ตั้งใจลบ
   const latest = React.useRef({}); // ค่าล่าสุดของแต่ละ state ให้ listener เทียบได้
-  latest.current = { logs, accounts, ips, tree, reporters, ma_visits: maVisits, audit, handovers }; // ต้องอยู่หลังประกาศ ref
+  latest.current = { logs, accounts, ips, tree, reporters, ma_visits: maVisits, audit, handovers, backup_meta: backupMeta }; // ต้องอยู่หลังประกาศ ref
   const syncKey = auth ? (auth.uid || (isCloud() ? "" : "local")) : "";
   useEffect(() => {
     let unsubs = [];
@@ -865,7 +871,7 @@ function App() {
       const setters = {
         logs: setLogs, accounts: setAccounts, ips: setIps,
         tree: setTree, reporters: setReporters, ma_visits: setMaVisits,
-        audit: setAudit, handovers: setHandovers,
+        audit: setAudit, handovers: setHandovers, backup_meta: setBackupMeta,
       };
       Object.keys(setters).forEach(k=>{
         const u = window.__fb.listen(k, (data, ts, exists)=>{
@@ -907,6 +913,7 @@ function App() {
   useEffect(()=>{ pushCloud("ma_visits", maVisits); }, [maVisits]);
   useEffect(()=>{ pushCloud("audit", audit); }, [audit]);
   useEffect(()=>{ pushCloud("handovers", handovers); }, [handovers]);
+  useEffect(()=>{ if (backupMeta && backupMeta.at) pushCloud("backup_meta", backupMeta); }, [backupMeta]);
   // กันพนักงานเข้าหน้า admin (วางกับ hooks อื่นก่อน early return)
   useEffect(() => { if (auth && auth.role!=="admin" && (nav==="cams"||nav==="staff")) setNav("record"); }, [auth, nav]);
   useEffect(() => { if (auth && auth.role==="vendor" && !["history","ma"].includes(nav)) setNav("history"); }, [auth, nav]);
@@ -975,10 +982,11 @@ function App() {
   const AUDIT_ACT = { add:["เพิ่ม","#16A34A"], edit:["แก้ไข","#0EA5E9"], del:["ลบ","#EF4444"], fix:["สถานะงาน","#F59E0B"], move:["เปลี่ยนอาการ","#8B5CF6"],
                       ma_add:["ลงบันทึก MA","#F59E0B"], ma_ok:["ยืนยัน MA","#16A34A"], ma_rej:["ตีกลับ MA","#EF4444"], ma_del:["ลบ MA","#EF4444"],
                       handover:["ส่งกะ","#14B8A6"], report:["รายงาน","#0B6FC4"], backup:["สำรอง/กู้คืน","#64748B"], clear:["ล้างข้อมูล","#EF4444"] };
-  const logAudit = (action, target, detail) => {
+  // who: ชื่อคนที่ทำจริง (บัญชีพนักงานใช้ร่วมกัน จึงเก็บชื่อที่เลือกในฟอร์มด้วย)
+  const logAudit = (action, target, detail, who) => {
     if (!auth) return;
     const e = { id: Date.now() + Math.random().toString(36).slice(2,6), at: todayISO() + " " + nowHM(),
-                by: myName || auth.user, user: auth.user, role: auth.role, action, target: target||"", detail: detail||"" };
+                by: (who && String(who).trim()) || myName || auth.user, user: auth.user, role: auth.role, action, target: target||"", detail: detail||"" };
     setAudit(a => [e, ...(a||[])].slice(0, AUDIT_MAX));
   };
   const LOG_FIELDS = [["date","วันที่"],["time","เวลา"],["shift","กะ"],["status","อาการ"],["zone","พื้นที่"],["cam","กล้อง"],["area","บริเวณ"],["detail","รายละเอียด"],["by","ผู้รายงาน"],["fix","สถานะงาน"],["fixDate","วันที่แก้"],["fixBy","ผู้แก้"],["fixNote","หมายเหตุ"]];
@@ -1269,7 +1277,7 @@ function App() {
     const imgVal = (status==="ปกติ" || !img) ? "" : saveImage(id, img); // เก็บรูปแยก บันทึกเก็บแค่ตัวอ้างอิง
     const e = { id, date:dateVal, time:timeVal, shift, status, zone:status==="ปกติ"?"":zone, cam:status==="ปกติ"?"":cam, area:status==="ปกติ"?"":area, detail:status==="ปกติ"?"":detail, by:by||"—", fix:needsFix(status)?defaultFix(status):"-", img:imgVal };
     setLogs([e, ...logs]);
-    logAudit("add", logName(e), status==="ปกติ" ? `เหตุการณ์ปกติ · กะ${shift}` : `${status}${detail ? " · "+detail.trim() : ""}`);
+    logAudit("add", logName(e), status==="ปกติ" ? `เหตุการณ์ปกติ · กะ${shift}` : `${status}${detail ? " · "+detail.trim() : ""}`, auth.role==="staff" ? e.by : "");
     setToast(status==="ปกติ" ? "✅ บันทึกเหตุการณ์ปกติ" : `${stOf(status).emoji} บันทึก ${cam||"เหตุการณ์"} แล้ว`);
     setCam(""); setArea(""); setDetail(""); setCamQuery(""); setSubGrp(""); setImg(""); setTimeVal(nowHM()); timeAuto.current = true;
     setTimeout(()=>setToast(""), 2600);
@@ -1752,6 +1760,7 @@ function App() {
     a.download = "cctv_backup_" + todayISO() + ".json";
     a.click(); URL.revokeObjectURL(a.href);
     const nowIso = todayISO(); try { localStorage.setItem(BKKEY, nowIso); } catch(e){} setLastBackup(nowIso);
+    setBackupMeta({ at: nowIso, by: myName || (auth && auth.user) || "" });
     logAudit("backup", "ดาวน์โหลดไฟล์สำรอง", `${full.length} รายการ`);
     setToast("💾 ดาวน์โหลดไฟล์สำรองแล้ว · อย่าอัปไฟล์นี้ขึ้น GitHub"); setTimeout(()=>setToast(""),2600);
   };
@@ -2022,24 +2031,27 @@ function App() {
   const ROLE_TH = { admin:"ผู้ดูแล", staff:"พนักงาน", vendor:"ผู้รับเหมา", viewer:"ผู้ดู" };
   const HO_CHECKS = ["เปิดดูภาพครบทุกกล้องแล้ว", "กล้องที่มีปัญหาบันทึกลงระบบครบแล้ว", "แจ้งงานค้าง/เรื่องที่ต้องดูต่อให้กะถัดไปแล้ว"];
   const shiftNow = () => { const sh = curShift(); return { ...sh, date: sh.key.slice(0,10) }; };
-  const myHandover = () => { const sh = shiftNow(); return (handovers||[]).find(h => h.key===sh.key && h.user===(auth&&auth.user)); };
+  const myHandover = () => { const sh = shiftNow(); return (handovers||[]).find(h => h.key===sh.key); }; // ใช้บัญชีร่วมกัน: ดูว่ากะนี้ส่งแล้วหรือยัง
   const openHandover = () => {
     if (blockViewer()) return;
     const sh = shiftNow();
     const inShift = (logs||[]).filter(l => l.date===sh.date && l.shift===sh.name);
     setHoBox({ key: sh.key, date: sh.date, name: sh.name,
-      mine: inShift.filter(l => l.by===myName).length,
+      mine: inShift.length,
       newOpen: inShift.filter(l => needsFix(l.status) && !fixDone(l)).length,
       open: (logs||[]).filter(l => needsFix(l.status) && !fixDone(l)).length,
-      checks: HO_CHECKS.map(()=>false), note: "" });
+      checks: HO_CHECKS.map(()=>false), note: "",
+      by: by || (() => { try { return localStorage.getItem("cctv_ho_by") || ""; } catch(e){ return ""; } })() });
   };
   const saveHandover = () => {
     if (!hoBox) return;
+    if (!(hoBox.by||"").trim()) { setToast("⚠️ เลือกชื่อผู้ส่งกะก่อน"); setTimeout(()=>setToast(""),2600); return; }
     if (!hoBox.checks.every(Boolean)) { setToast("⚠️ ติ๊กเช็กให้ครบทุกข้อก่อนส่งกะ"); setTimeout(()=>setToast(""),2600); return; }
-    const rec = { id: Date.now(), key: hoBox.key, date: hoBox.date, shift: hoBox.name, by: myName, user: auth && auth.user,
-                  at: todayISO() + " " + nowHM(), note: hoBox.note.trim(), mine: hoBox.mine, open: hoBox.open, newOpen: hoBox.newOpen };
-    setHandovers(h => [rec, ...(h||[]).filter(x => !(x.key===rec.key && x.user===rec.user))].slice(0, 400));
-    logAudit("handover", `กะ${rec.shift} ${fmtTH(rec.date)}`, `บันทึก ${rec.mine} · งานค้าง ${rec.open}${rec.note ? " · "+rec.note : ""}`);
+    try { localStorage.setItem("cctv_ho_by", hoBox.by.trim()); } catch(e){}
+    const rec = { id: Date.now(), key: hoBox.key, date: hoBox.date, shift: hoBox.name, by: hoBox.by.trim(), user: auth && auth.user,
+                  at: todayISO() + " " + nowHM(), note: hoBox.note.trim(), mine: (logs||[]).filter(l => l.date===hoBox.date && l.shift===hoBox.name && l.by===hoBox.by.trim()).length, open: hoBox.open, newOpen: hoBox.newOpen };
+    setHandovers(h => [rec, ...(h||[]).filter(x => !(x.key===rec.key && x.by===rec.by))].slice(0, 400));
+    logAudit("handover", `กะ${rec.shift} ${fmtTH(rec.date)}`, `บันทึก ${rec.mine} · งานค้าง ${rec.open}${rec.note ? " · "+rec.note : ""}`, rec.by);
     setHoBox(null); setToast("🤝 ส่งกะแล้ว ขอบคุณที่ดูแลนะ"); setTimeout(()=>setToast(""),2600);
   };
 
@@ -2119,7 +2131,8 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
   };
 
   // ── เตือนสำรองข้อมูลทุก 7 วัน (ผู้ดูแล) ──
-  const backupDays = lastBackup ? Math.max(0, Math.round((new Date(todayISO()+"T00:00:00") - new Date(lastBackup+"T00:00:00"))/86400000)) : null;
+  const lastBk = [lastBackup, (backupMeta && backupMeta.at) || ""].sort().pop();   // ใช้วันล่าสุดจากเครื่องนี้หรือคลาวด์
+  const backupDays = lastBk ? Math.max(0, Math.round((new Date(todayISO()+"T00:00:00") - new Date(lastBk+"T00:00:00"))/86400000)) : null;
   const needBackup = isAdmin && (backupDays === null || backupDays >= 7);
 
   const canEditMa = (v) => isAdmin || (isVendor && v.status === "pending" && v.byUser === (auth && auth.user));
@@ -2191,6 +2204,7 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
               <div><div style={t.h1}><span style={t.h1Icon("#16A34A")}><PageIcon kind="record"/></span>บันทึกเหตุการณ์</div><div style={t.h1sub}>{fmtTH(todayISO())}</div></div>
               <div style={{display:"flex", gap:8, flexWrap:"wrap", alignItems:"center"}} className="rb-recActs">
                 {(auth.role === "staff" || isAdmin) && <button onClick={()=>setShowDuty(true)} className="tap rb-dutyOpen" style={t.dutyOpenBtn} title="ดูหน้าที่พนักงาน CCTV"><Emo e="📋"/> หน้าที่พนักงาน</button>}
+                {(auth.role === "staff" || isAdmin) && <button onClick={()=>setGuide("record")} className="tap" style={{...t.dutyOpenBtn, borderColor:hex("#EC4899",.4), color:"#DB2777", background:hex("#EC4899",dark?.12:.07)}} title="วิธีใช้งานเว็บ"><Emo e="📖"/> คู่มือ</button>}
                 {auth.role === "staff" && (() => { const h = myHandover(); const sh = shiftNow(); return h
                   ? <button onClick={openHandover} className="tap" style={{...t.dutyOpenBtn, borderColor:hex("#16A34A",.4), color:"#16A34A", background:hex("#16A34A",dark?.12:.07)}} title="ส่งกะแล้ว แตะเพื่อส่งใหม่"><Emo e="✅"/> ส่งกะ{sh.name}แล้ว {h.at.slice(11)}</button>
                   : <button onClick={openHandover} className="tap" style={{...t.dutyOpenBtn, borderColor:hex("#14B8A6",.45), color:"#0F9488", background:hex("#14B8A6",dark?.14:.08)}}><Emo e="🤝"/> ส่งกะ{sh.name}</button>; })()}
@@ -2634,8 +2648,8 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
               <div style={t.bkBanner} className="rb-bkBanner">
                 <span style={{fontSize:22}}><Emo e="💾"/></span>
                 <div style={{flex:1, minWidth:0}}>
-                  <b>{backupDays===null ? "ยังไม่เคยสำรองข้อมูลจากเครื่องนี้" : `ไม่ได้สำรองข้อมูลมา ${backupDays} วันแล้ว`}</b>
-                  <div style={{fontSize:12.5, opacity:.8, marginTop:2}}>ควรดาวน์โหลดเก็บทุกสัปดาห์ ไว้ในเครื่องหรือไดรฟ์องค์กร · ห้ามอัปไฟล์นี้ขึ้น GitHub (มี IP กล้อง)</div>
+                  <b>{backupDays===null ? "ยังไม่เคยสำรองข้อมูล" : `ไม่ได้สำรองข้อมูลมา ${backupDays} วันแล้ว`}</b>
+                  <div style={{fontSize:12.5, opacity:.8, marginTop:2}} className="rb-hideOnM">ควรดาวน์โหลดเก็บทุกสัปดาห์ ไว้ในเครื่องหรือไดรฟ์องค์กร · ห้ามอัปไฟล์นี้ขึ้น GitHub (มี IP กล้อง)</div>
                 </div>
                 <button onClick={exportBackup} className="tap" style={{...t.exportBtn, background:"#fff"}}><Emo e="⬇"/> ดาวน์โหลดเลย</button>
               </div>
@@ -3522,7 +3536,7 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
                         </div>
                         {a.detail && <div style={{fontSize:12.5, color:t.dim, marginTop:4, lineHeight:1.5, overflowWrap:"anywhere"}}>{a.detail}</div>}
                       </div>
-                      <div style={{fontSize:12.5, textAlign:"right", whiteSpace:"nowrap"}}>{a.by}<div style={{fontSize:11, color:t.dim}}>{ROLE_TH[a.role]||a.role}</div></div>
+                      <div style={{fontSize:12.5, textAlign:"right", whiteSpace:"nowrap"}}>{a.by}<div style={{fontSize:11, color:t.dim}}>{ROLE_TH[a.role]||a.role}{a.user ? ` · @${a.user}` : ""}</div></div>
                     </div>); })}
                   {rows.length>300 && <div style={{fontSize:12, color:t.dim, textAlign:"center", marginTop:10}}>แสดง 300 รายการล่าสุด · ค้นหาเพื่อดูรายการเก่า</div>}
                 </div>
@@ -3604,6 +3618,8 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
               <div><b style={{fontSize:22, color:hoBox.open?"#D97706":"#16A34A"}}>{hoBox.open}</b><div style={{fontSize:12, color:t.dim}}>งานค้างทั้งหมด</div></div>
               <div><b style={{fontSize:22, color:hoBox.newOpen?"#EF4444":t.dim}}>{hoBox.newOpen}</b><div style={{fontSize:12, color:t.dim}}>ปัญหาใหม่ในกะนี้</div></div>
             </div>
+            <div style={t.label}><Emo e="👤"/> ผู้ส่งกะ <span style={{color:"#EF4444"}}>*</span></div>
+            <NamePick t={t} value={hoBox.by} onChange={v=>setHoBox({...hoBox, by:v})} options={reporters} placeholder="ชื่อผู้ส่งกะ"/>
             <div style={t.label}><Emo e="✅"/> เช็กก่อนส่งกะ</div>
             {HO_CHECKS.map((c,i) => (
               <label key={i} style={{...t.hoCheck, borderColor: hoBox.checks[i] ? "#16A34A" : t.border, background: hoBox.checks[i] ? hex("#16A34A", dark?.12:.07) : "transparent"}}>
@@ -3614,7 +3630,7 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
             <textarea value={hoBox.note} onChange={e=>setHoBox({...hoBox, note:e.target.value})} rows={3} placeholder="เช่น กล้อง RP_SR8_3_002 ภาพกระตุกเป็นช่วง ๆ ฝากดูต่อ" style={{...t.input, resize:"vertical", fontFamily:"inherit"}}/>
             <div style={{display:"flex", gap:10, marginTop:18}}>
               <button onClick={()=>setHoBox(null)} className="tap" style={{...t.dashExport, flex:1}}>ยกเลิก</button>
-              <button onClick={saveHandover} className="tap" style={{...t.submit, marginTop:0, flex:2, opacity: hoBox.checks.every(Boolean) ? 1 : .55}}><Emo e="🤝"/> ยืนยันส่งกะ</button>
+              <button onClick={saveHandover} className="tap" style={{...t.submit, marginTop:0, flex:2, opacity: (hoBox.checks.every(Boolean) && (hoBox.by||"").trim()) ? 1 : .55}}><Emo e="🤝"/> ยืนยันส่งกะ</button>
             </div>
           </div>
         </div></Modal>
@@ -3636,6 +3652,139 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
           </div>
         </div></Modal>
       )}
+
+      {/* ===== คู่มือการใช้งาน (พนักงาน) ===== */}
+      {guide && (() => {
+        const G = [
+          { k:"record", ic:"📝", c:"#3B82F6", name:"บันทึก", title:"บันทึกเหตุการณ์",
+            mock: <div style={t.gMock}>
+              <div style={t.gMockRow}><span style={t.gMockLbl}>สถานะ</span><span style={{display:"flex", gap:6, flexWrap:"wrap"}}>
+                <span style={t.gChip("#16A34A", true)}>✓ ปกติ</span><span style={t.gChip("#F59E0B")}>กล้องดับ</span><span style={t.gChip("#EC4899")}>ภาพผิดปกติ</span><span style={t.gChip("#8B5CF6")}>…</span></span></div>
+              <div style={t.gMockRow}><span style={t.gMockLbl}>วันที่ · กะ</span><span style={t.gField}><b style={{color:"#DC2626"}}>09/12/2569</b> · กะดึก</span></div>
+              <div style={t.gMockRow}><span style={t.gMockLbl}>ผู้รายงาน</span><span style={t.gField}>ชื่อของเรา</span></div>
+              <div style={t.gMockBtn("#3B82F6")}>💾 บันทึก</div>
+            </div>,
+            steps:[
+              <>ตรวจ <b style={{color:"#DC2626"}}>วันที่ และ กะ</b> ให้ถูกทุกครั้ง (ข้ามเที่ยงคืนแล้ววันที่เปลี่ยน)</>,
+              <>เลือก <b>ผู้รายงาน</b> เป็นชื่อตัวเอง</>,
+              <>ไม่มีปัญหา: เลือก <b>ปกติ</b> แล้วกด <b>บันทึก</b> จบเลย</>,
+              <>มีปัญหา: เลือก <b>อาการ</b> → <b>พื้นที่</b> → <b>กล้อง</b> → พิมพ์ <b>รายละเอียด</b> → <b>แนบรูป</b> หน้าจอ → บันทึก</>,
+              <>ขึ้นเตือน “กล้องนี้มีงานค้างอยู่แล้ว” = <b>ไม่ต้องแจ้งซ้ำ</b></>],
+            tip:"พบเหตุให้บันทึกทันที ไม่ต้องรอท้ายกะ ไม่แน่ใจก็บันทึกไว้ก่อนแล้วแจ้งไอที",
+            go:["ไปหน้าบันทึก", ()=>setNav("record")] },
+          { k:"edit", ic:"✏", c:"#F59E0B", name:"แก้ไข", title:"แก้ไข / ลบ บันทึกที่ผิด",
+            mock: <div style={t.gMock}>
+              <div style={{...t.gMockRow, justifyContent:"space-between", background:dark?"rgba(250,204,21,.12)":"#FFF8DD", borderRadius:12, padding:"8px 10px"}}>
+                <span><b>09 ธ.ค.</b> · กล้องดับ · OF_1_002</span>
+                <span style={{display:"flex", gap:6}}><span style={t.gIconBtn("#3B82F6")}><Emo e="✏"/></span><span style={t.gIconBtn("#EF4444")}><Emo e="🗑"/></span></span></div>
+            </div>,
+            steps:[
+              <>หน้าบันทึก: แตะรายการใน <b>บันทึกล่าสุด</b> ระบบจะพาไปหน้าประวัติและเปิดรายการนั้นให้</>,
+              <>หรือไปหน้า <b>ประวัติ</b> แล้วหารายการ (กรองวัน / ค้นชื่อกล้องได้)</>,
+              <>กด <b>✏ แก้ไข</b> แก้ช่องที่ผิด แล้วกดบันทึก</>,
+              <>บันทึกซ้ำหรือผิดทั้งรายการ กด <b>🗑 ลบ</b> แล้วบันทึกใหม่</>],
+            tip:"แก้/ลบได้เฉพาะรายการของตัวเอง ทุกการแก้ไขจะถูกเก็บประวัติไว้ (ใคร แก้อะไร เมื่อไหร่)",
+            go:["ไปหน้าประวัติ", ()=>setNav("history")] },
+          { k:"dash", ic:"📊", c:"#8B5CF6", name:"แดชบอร์ด", title:"ดูแดชบอร์ดตอนต้นกะ",
+            mock: <div style={t.gMock}>
+              <div style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:8}}>
+                <div style={t.gStat("#16A34A")}><b style={{fontSize:20}}>819</b><span>ใช้งานได้</span></div>
+                <div style={t.gStat("#F59E0B")}><b style={{fontSize:20}}>11</b><span>กล้องดับ</span></div>
+              </div>
+              <div style={{...t.gField, marginTop:8, display:"flex", justifyContent:"space-between"}}><span>🔧 รอซ่อม</span><b style={{color:"#F59E0B"}}>4</b></div>
+            </div>,
+            steps:[
+              <>เข้ากะใหม่ เปิด <b>แดชบอร์ด</b> ดูว่าตอนนี้มีกล้องดับ / ถอด อยู่กี่ตัว ตัวไหนบ้าง</>,
+              <>กล้องที่อยู่ในรายการ <b>งานค้าง</b> แล้ว ไม่ต้องบันทึกซ้ำ</>,
+              <>แตะการ์ด เช่น <b>รอซ่อม</b> เพื่อดูรายชื่อกล้องในหน้าประวัติ</>,
+              <>แตะชื่อกล้อง จะเห็น <b>ประวัติของกล้องตัวนั้น</b> ทั้งหมด</>],
+            tip:"ถ้าเห็นกล้องดับแต่ไม่มีในงานค้าง = ยังไม่มีใครแจ้ง ให้บันทึกเลย",
+            go:["ไปแดชบอร์ด", ()=>setNav("dash")] },
+          { k:"line", ic:"💬", c:"#16A34A", name:"ส่ง LINE", title:"คัดลอกสรุปส่ง LINE",
+            mock: <div style={t.gMock}>
+              <div style={t.gMockBtn("#16A34A")}>📋 คัดลอกสรุปวันที่ 09/12/2569 (ส่งไลน์)</div>
+              <div style={{...t.gField, marginTop:8, fontSize:12.5, lineHeight:1.6}}>📹 สรุป CCTV 09/12/2569<br/>กะดึก · ปกติ ✓<br/>…</div>
+            </div>,
+            steps:[
+              <>ก่อนออกกะ ไปหน้า <b>บันทึก</b> กด <b>คัดลอกสรุปวันที่…</b></>,
+              <>ดูว่าข้อความ <b>ไม่ขึ้น</b> “ยังไม่มีการบันทึก” (ถ้าขึ้น = ยังไม่ได้บันทึกกะนี้)</>,
+              <>เปิด <b>กลุ่ม LINE</b> แล้ววาง (กดค้าง → วาง)</>,
+              <>กะดึก ส่งก่อน <b>07:00</b></>],
+            tip:"สรุปจะดึงเฉพาะที่บันทึกในระบบ ถ้าบันทึกไม่ครบ สรุปก็ไม่ครบ",
+            go:["ไปหน้าบันทึก", ()=>setNav("record")] },
+          { k:"handover", ic:"🤝", c:"#14B8A6", name:"ส่งกะ", title:"ส่งกะก่อนออกงาน",
+            mock: <div style={t.gMock}>
+              <div style={{...t.gMockBtn("#14B8A6"), background:hex("#14B8A6",.12), color:"#0F9488"}}>🤝 ส่งกะดึก</div>
+              {["เปิดดูภาพครบทุกกล้องแล้ว","บันทึกกล้องที่มีปัญหาครบแล้ว","แจ้งเรื่องที่ต้องดูต่อให้กะถัดไปแล้ว"].map(x=>
+                <div key={x} style={{display:"flex", alignItems:"center", gap:8, fontSize:13, marginTop:7}}><span style={t.gCheck}>✓</span>{x}</div>)}
+            </div>,
+            steps:[
+              <>เก็บห้อง เช็ดโต๊ะ-จอ ชาร์จวิทยุ ให้เรียบร้อย</>,
+              <>หน้าบันทึก กดปุ่ม <b>🤝 ส่งกะ</b></>,
+              <>ติ๊กเช็ก <b>ให้ครบ 3 ข้อ</b> (ไม่ครบกดส่งไม่ได้)</>,
+              <>มีเรื่องฝากกะถัดไป พิมพ์ไว้ในช่อง <b>ฝากกะถัดไป</b> แล้วกด <b>ยืนยันส่งกะ</b></>],
+            tip:"ส่งแล้วปุ่มจะเปลี่ยนเป็นสีเขียว “ส่งกะแล้ว” ไอทีเห็นในแดชบอร์ดทันที",
+            go:["เปิดหน้าส่งกะ", ()=>{ setNav("record"); setTimeout(openHandover, 50); }], staffOnlyGo:true },
+          { k:"faq", ic:"❓", c:"#EC4899", name:"ถามบ่อย", title:"คำถามที่พบบ่อย", faq:[
+              ["บันทึกวันที่ผิด ทำยังไง?", "ไปหน้าประวัติ กด ✏ แก้ไข แล้วเปลี่ยนวันที่ให้ถูก กดบันทึก"],
+              ["บันทึกซ้ำ 2 รายการ?", "ลบอันที่ซ้ำ (🗑) เหลือไว้อันเดียว"],
+              ["กล้องที่เคยแจ้งไปแล้ว ดับอีก ต้องแจ้งไหม?", "ถ้ายังอยู่ในงานค้าง (ยังไม่ซ่อม) ไม่ต้องแจ้งซ้ำ · ถ้าซ่อมเสร็จไปแล้วแล้วดับใหม่ ให้บันทึกใหม่"],
+              ["กล้องสกปรก แล้วต่อมาดับ?", "ไปที่งานเดิม เปลี่ยนอาการเป็นกล้องดับ ระบบจะย้ายเป็นงานใหม่และเก็บประวัติให้"],
+              ["ไม่มีชื่อเราในช่องผู้รายงาน?", "แจ้งไอทีให้เพิ่มชื่อ ระหว่างนี้เลือก “อื่น ๆ” แล้วพิมพ์ชื่อเอง"],
+              ["เว็บค้าง / ข้อมูลไม่ขึ้น?", "กด Ctrl+F5 (คอม) หรือปิดแอปแล้วเปิดใหม่ ถ้ายังไม่หายแจ้งไอที"],
+              ["ลืมรหัสผ่าน?", "ติดต่อทีมไอที ห้ามขอรหัสจากเพื่อนหรือจดไว้ที่โต๊ะ"]] },
+        ];
+        const cur = G.find(x=>x.k===guide) || G[0];
+        return (
+        <Modal><div style={t.modalBg} onClick={()=>setGuide(null)}>
+          <div style={{...t.modalCard, maxWidth:760, maxHeight:"92vh", display:"flex", flexDirection:"column", padding:0, overflow:"hidden"}} onClick={e=>e.stopPropagation()} role="dialog" aria-label="คู่มือการใช้งาน">
+            <div style={t.gHead}>
+              <span style={{width:46, height:46, borderRadius:16, background:"#fff", display:"flex", alignItems:"center", justifyContent:"center", boxShadow:"0 4px 12px rgba(59,130,246,.18)", flexShrink:0}}><Mascot size={38} mount="#D6EAFF" mountLine="#5B9BE0"/></span>
+              <div style={{flex:1, minWidth:0}}>
+                <div style={{fontSize:20, fontWeight:800}}>คู่มือการใช้งาน <span style={{fontSize:15}}>📖</span></div>
+                <div style={{fontSize:12.5, color:t.dim}}>แตะหัวข้อเพื่ออ่านทีละเรื่อง</div>
+              </div>
+              <button onClick={()=>setGuide(null)} className="tap" style={t.camClose} aria-label="ปิด">✕</button>
+            </div>
+            <div style={t.gTabs} className="rb-gTabs">
+              {G.map(x => { const on = x.k===cur.k; return (
+                <button key={x.k} onClick={()=>setGuide(x.k)} className="tap" style={{...t.gTab, background: on ? hex(x.c,.14) : "transparent", color: on ? x.c : t.text, borderColor: on ? hex(x.c,.4) : "transparent", fontWeight: on ? 800 : 600}}>
+                  <Emo e={x.ic}/> {x.name}</button>); })}
+            </div>
+            <div style={{overflowY:"auto", padding:"16px 22px 20px"}}>
+              <div style={{display:"flex", alignItems:"center", gap:10, marginBottom:14}}>
+                <span style={{width:38, height:38, borderRadius:13, display:"flex", alignItems:"center", justifyContent:"center", fontSize:18, background:hex(cur.c,.14)}}><Emo e={cur.ic}/></span>
+                <b style={{fontSize:18}}>{cur.title}</b>
+              </div>
+              {cur.faq ? (
+                <div style={{display:"grid", gap:8}}>
+                  {cur.faq.map(([q,a]) => (
+                    <details key={q} style={t.gFaq}>
+                      <summary style={{cursor:"pointer", fontWeight:700, fontSize:14.5, listStyle:"none", display:"flex", gap:8, alignItems:"flex-start"}}><span style={{color:"#EC4899"}}>Q</span><span style={{flex:1}}>{q}</span><span style={{opacity:.5}}>▾</span></summary>
+                      <div style={{fontSize:14, lineHeight:1.6, marginTop:8, paddingLeft:20, color:t.text}}>{a}</div>
+                    </details>))}
+                </div>
+              ) : (
+                <div style={t.gBody} className="rb-gBody">
+                  <div style={{minWidth:0}}>
+                    <div style={{fontSize:11.5, fontWeight:700, color:t.dim, marginBottom:6, letterSpacing:".03em"}}>หน้าจอจะเป็นแบบนี้</div>
+                    {cur.mock}
+                  </div>
+                  <div style={{minWidth:0}}>
+                    <ol style={{margin:0, padding:0, listStyle:"none", display:"grid", gap:10}}>
+                      {cur.steps.map((st,i) => (
+                        <li key={i} style={{display:"flex", gap:10, alignItems:"flex-start", fontSize:14.5, lineHeight:1.6}}>
+                          <span style={{width:24, height:24, borderRadius:999, flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center", fontSize:12.5, fontWeight:800, color:"#fff", background:cur.c, marginTop:1}}>{i+1}</span>
+                          <span>{st}</span></li>))}
+                    </ol>
+                    {cur.tip && <div style={{...t.gTip, background:hex(cur.c, dark?.12:.07), borderColor:hex(cur.c,.3)}}><span style={{fontSize:16}}>💡</span><span>{cur.tip}</span></div>}
+                    {cur.go && (!cur.staffOnlyGo || auth.role==="staff") && <button onClick={()=>{ setGuide(null); cur.go[1](); }} className="tap" style={{...t.gGo, background:`linear-gradient(135deg, ${cur.c}, ${cur.c}cc)`}}>{cur.go[0]} →</button>}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div></Modal>); })()}
 
       {maForm && (<Modal>
         <div style={t.modalBg} onClick={()=>setMaForm(null)}>
@@ -4546,6 +4695,22 @@ function mk(dark){
     rememberKnob:{position:"absolute", top:2, left:2, width:16, height:16, borderRadius:999, background:"#fff", boxShadow:"0 1px 3px rgba(0,0,0,.25)", transition:"transform .15s"},
     mpNav:{width:30, height:30, borderRadius:999, border:"none", background:"rgba(59,130,246,.1)", color:"#2563EB", fontSize:17, fontWeight:800, cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", padding:0},
     rowHl:{background:"rgba(250,204,21,.18)", boxShadow:"inset 4px 0 0 #F59E0B", transition:"background .6s"},
+    gHead:{display:"flex", alignItems:"center", gap:12, padding:"18px 22px 12px", background:dark?"linear-gradient(135deg,#1E3355,#2E2552)":"linear-gradient(135deg,#E8F2FF,#F3EEFF 60%,#FFEFF6)"},
+    gTabs:{display:"flex", gap:6, padding:"10px 16px", overflowX:"auto", borderBottom:`1px solid ${border}`, scrollbarWidth:"none"},
+    gTab:{padding:"8px 14px", borderRadius:999, border:"1.5px solid", fontSize:13.5, fontFamily:"inherit", cursor:"pointer", whiteSpace:"nowrap", display:"inline-flex", alignItems:"center", gap:6, flexShrink:0},
+    gBody:{display:"grid", gridTemplateColumns:"minmax(0,0.9fr) minmax(0,1.1fr)", gap:20, alignItems:"start"},
+    gMock:{background:dark?"rgba(255,255,255,.04)":"#FFFDF8", border:`1.5px dashed ${border}`, borderRadius:18, padding:14, fontSize:13},
+    gMockRow:{display:"flex", alignItems:"center", gap:10, marginBottom:9, flexWrap:"wrap"},
+    gMockLbl:{fontSize:11.5, fontWeight:700, color:dim, width:70, flexShrink:0},
+    gField:{flex:1, minWidth:0, background:surf, border:`1px solid ${border}`, borderRadius:10, padding:"7px 10px", fontSize:13},
+    gChip:(o)=>({fontSize:12, fontWeight:700, padding:"3px 10px", borderRadius:999, border:`1.5px solid ${o}`, color:o, background:"transparent"}),
+    gMockBtn:(c)=>({marginTop:4, textAlign:"center", padding:"9px", borderRadius:12, color:"#fff", fontWeight:700, fontSize:13.5, background:c}),
+    gIconBtn:(c)=>({width:28, height:28, borderRadius:9, display:"inline-flex", alignItems:"center", justifyContent:"center", border:`1px solid ${hexA(c,.35,dark)}`, background:hexA(c,.08,dark), fontSize:13}),
+    gStat:(c)=>({display:"flex", flexDirection:"column", padding:"9px 11px", borderRadius:12, background:hexA(c,.09,dark), color:c, fontSize:11.5, fontWeight:600}),
+    gCheck:{width:18, height:18, borderRadius:6, background:"#16A34A", color:"#fff", fontSize:11, fontWeight:800, display:"inline-flex", alignItems:"center", justifyContent:"center", flexShrink:0},
+    gTip:{display:"flex", gap:8, alignItems:"flex-start", marginTop:14, padding:"10px 12px", borderRadius:14, border:"1px dashed", fontSize:13.5, lineHeight:1.55},
+    gGo:{marginTop:14, width:"100%", padding:"11px", borderRadius:14, border:"none", color:"#fff", fontWeight:700, fontSize:14.5, fontFamily:"inherit", cursor:"pointer"},
+    gFaq:{border:`1px solid ${border}`, borderRadius:14, padding:"11px 14px", background:dark?"rgba(255,255,255,.03)":"#FFFFFF"},
     srOnly:{position:"absolute", opacity:0, width:1, height:1, margin:0, pointerEvents:"none"},
     rememberWarn:{display:"flex", alignItems:"flex-start", gap:8, marginTop:10, fontSize:12.5, lineHeight:1.5, color:dark?"#F9A8D4":"#9D174D", background:dark?"rgba(236,72,153,.12)":"#FFF1F7", border:`1px dashed ${dark?"rgba(236,72,153,.4)":"#F9C2DA"}`, borderRadius:14, padding:"8px 12px"},
     hoRow:{flex:"1 1 200px", minWidth:0, padding:"12px 14px", borderRadius:14, border:`1px solid ${border}`, background:surf2},
