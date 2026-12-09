@@ -203,8 +203,10 @@
     const db = getFirestore(app);
     const auth = getAuth(app);
     // ค่าเริ่มต้น: ล็อกอินอยู่แค่ในแท็บนี้ ปิดแอป/แท็บแล้วต้องล็อกอินใหม่
-    // ถ้าผู้ใช้ติ๊ก "อยู่ในระบบต่อ" (เครื่องส่วนตัว) จะเปลี่ยนเป็นจำไว้ในเครื่อง (ดู setStay)
-    setPersistence(auth, browserSessionPersistence).catch(()=>{});
+    // ถ้าเคยติ๊ก "จำฉันไว้" ต้องเปิดแอปด้วยโหมดจำในเครื่องทุกครั้ง
+    // (ถ้าตั้งเป็นโหมดแท็บตอนเปิด Firebase จะย้ายการล็อกอินไปเก็บแบบแท็บ แล้วรอบหน้าจะหลุด)
+    let stayOn = false; try { stayOn = !!(JSON.parse(localStorage.getItem("cctv_remember_v1")||"{}").stay); } catch(e){}
+    setPersistence(auth, stayOn ? browserLocalPersistence : browserSessionPersistence).catch(()=>{});
     // ชื่อผู้ใช้ → อีเมลภายใน (ไม่มีการส่งอีเมลจริง ใช้แค่เป็นรหัสบัญชีของ Firebase)
     const toEmail = (u) => String(u||"").trim().toLowerCase() + "@cctv.rayongboard.com";
     // แอปตัวที่สองไว้สร้างบัญชีให้คนอื่น โดยไม่ทำให้ผู้ดูแลหลุดจากระบบ
