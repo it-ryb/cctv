@@ -2009,6 +2009,8 @@ function App() {
     if (!maForm) return;
     if (!maForm.date) { setToast("⚠️ เลือกวันที่เข้างานก่อน"); setTimeout(()=>setToast(""),2400); return; }
     if (!maForm.note.trim() && !maForm.jobs.length) { setToast("⚠️ ใส่สิ่งที่ทำ หรือเลือกงานซ่อมอย่างน้อย 1 งาน"); setTimeout(()=>setToast(""),2800); return; }
+    // Onsite = มาแก้กล้อง ต้องบอกว่ากล้องตัวไหน ไอทีจะได้ตรวจได้ (ถ้ามาตรวจเฉย ๆ ให้เลือกประเภท "ตรวจระบบ")
+    if (!isAdmin && maForm.type==="onsite" && !maForm.jobs.length) { setToast("⚠️ Onsite ต้องเลือกกล้องที่ซ่อมอย่างน้อย 1 ตัว · ถ้ามาตรวจอย่างเดียว เลือกประเภท “ตรวจระบบ”"); setTimeout(()=>setToast(""),3600); return; }
     const id = Date.now();
     const img = maForm.img ? saveImage("ma" + id, maForm.img) : "";
     const jobs = maOpenJobs.filter(l => maForm.jobs.includes(l.id));
@@ -2713,26 +2715,30 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
                     <div style={{flex:1, minWidth:220}}>
                       <div style={{display:"flex", gap:8, flexWrap:"wrap", alignItems:"center"}}>
                         <span style={t.maTypePill(ty.c)}><Emo e={ty.e}/> {ty.short}</span>
+                        {v.type==="onsite" && !(v.jobs && v.jobs.length) && <span style={t.maStPill("#DC2626")} title="Onsite แต่ไม่ได้เลือกกล้อง · ถามช่างว่าแก้ตัวไหน หรือเปลี่ยนเป็นตรวจระบบ"><Emo e="⚠"/> ไม่ระบุกล้อง</span>}
                         <span style={t.maStPill(st[1])}><Emo e={st[2]}/> {st[0]}{v.status!=="pending" && v.okBy ? ` · ${v.okBy}` : ""}</span>
                       </div>
                       {v.note && <div style={{marginTop:8, fontSize:14.5, whiteSpace:"pre-wrap"}}>{v.note}</div>}
                       {v.jobs && v.jobs.length>0 && (() => {
                         // สถานะกล้องแต่ละตัว: เก่า (ไม่มี check) ถือว่าปิดไปแล้ว
-                        const CK = { pending:["รอไอทีตรวจ","#7C3AED","🔍"], ok:["ใช้งานได้","#16A34A","✅"], fail:["ยังใช้ไม่ได้","#EF4444","❌"], "":["ไม่ได้ปิดงาน","#64748B","🔧"] };
-                        const pendJ = v.jobs.filter(j => j.check==="pending");
+                        const CK = { pending:["รอไอทีตรวจ","#7C3AED","🔍"], ok:["ไอทีตรวจแล้ว ใช้ได้","#16A34A","✅"], fail:["ยังใช้ไม่ได้","#EF4444","❌"], legacy:["ปิดแล้ว · ยังไม่ได้ตรวจ","#B45309","⚠"], "":["ไม่ได้ปิดงาน","#64748B","🔧"] };
+                        // บันทึกก่อนมีระบบตรวจ: ปิดงานไปแล้วแต่ไอทียังไม่ได้ตรวจ → ให้ตรวจย้อนหลังได้
+                        const kOf = (j) => j.check===undefined ? (v.closed ? "legacy" : "") : j.check;
+                        const pendJ = v.jobs.filter(j => ["pending","legacy"].includes(kOf(j)));
                         return (
                         <div style={t.maCheckBox}>
                           <div style={{display:"flex", alignItems:"center", gap:8, marginBottom:6}}>
                             <b style={{fontSize:13}}><Emo e="📹"/> ตรวจกล้องที่ช่างซ่อม</b>
-                            <span style={{fontSize:12, color:t.dim}}>{v.jobs.filter(j=>j.check==="ok" || (v.closed && j.check===undefined)).length}/{v.jobs.length} ใช้งานได้</span>
+                            <span style={{fontSize:12, color:t.dim}}>ไอทีตรวจแล้ว {v.jobs.filter(j=>j.check==="ok").length}/{v.jobs.length}</span>
                             {isAdmin && pendJ.length>1 && <button onClick={()=>verifyJobs(v.id, pendJ.map(j=>j.id), true)} className="tap" style={{...t.maBtn({c:"#16A34A", solid:false}), marginLeft:"auto", padding:"5px 12px", fontSize:12.5}}><Emo e="✅"/> ใช้ได้ทั้งหมด ({pendJ.length})</button>}
                           </div>
-                          {v.jobs.map(j => { const k = j.check===undefined ? (v.closed ? "ok" : "") : j.check; const [lb,c,ic] = CK[k] || CK[""]; return (
+                          {v.jobs.map(j => { const k = kOf(j); const [lb,c,ic] = CK[k] || CK[""]; return (
                             <div key={j.id} style={t.maCheckRow}>
                               <b style={{fontFamily:mono, fontSize:13, flex:1, minWidth:0, overflow:"hidden", textOverflow:"ellipsis"}}>{j.cam}</b>
                               <span style={{fontSize:11.5, color:t.dim}}>{j.status}</span>
-                              {isAdmin && k==="pending"
-                                ? <span style={{display:"flex", gap:6}}>
+                              {isAdmin && (k==="pending" || k==="legacy")
+                                ? <span style={{display:"flex", gap:6, alignItems:"center"}}>
+                                    {k==="legacy" && <span style={{fontSize:11, color:"#B45309"}}>ปิดก่อนมีระบบตรวจ</span>}
                                     <button onClick={()=>verifyJobs(v.id,[j.id],false)} className="tap" style={{...t.maBtn({c:"#EF4444", solid:false}), padding:"4px 10px", fontSize:12}}>✗ ยังไม่ได้</button>
                                     <button onClick={()=>verifyJobs(v.id,[j.id],true)} className="tap" style={{...t.maBtn({c:"#16A34A", solid:true}), padding:"4px 10px", fontSize:12}}>✓ ใช้ได้</button>
                                   </span>
