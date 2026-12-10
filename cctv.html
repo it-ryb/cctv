@@ -2019,7 +2019,7 @@ function App() {
       // ผู้ดูแลลงเอง = ยืนยันในตัว · ผู้รับเหมาลง = รอไอทียืนยันก่อนถึงจะนับโควตา
       status: isAdmin ? "ok" : "pending", okBy: isAdmin ? myName : "", okAt: isAdmin ? todayISO() : "" };
     setMaVisits([rec, ...maVisits]);
-    logAudit("ma_add", `MA ${fmtTH(rec.date)}`, `${MA_TYPES[rec.type].short}${rec.tech ? " · ช่าง "+rec.tech : ""}${rec.jobs.length ? " · งาน "+rec.jobs.map(j=>j.cam).join(", ") : ""}${rec.closed ? " (ปิดงาน)" : ""}`);
+    logAudit("ma_add", `MA ${fmtTH(rec.date)}`, `${MA_TYPES[rec.type].short}${rec.tech ? " · ช่าง "+rec.tech : ""}${rec.jobs.length ? " · งาน "+rec.jobs.map(j=>j.cam).join(", ") : ""}${rec.closed ? (isAdmin ? " (ปิดงาน)" : " (รอไอทีตรวจกล้อง)") : ""}`);
     if (rec.closed) {
       const fixer = (auth && accounts[auth.user] && accounts[auth.user].reporter) || (isVendor ? "ช่างผู้รับเหมา (DD)" : myName);
       const note = `[MA ${MA_TYPES[rec.type].short}]${rec.note ? " " + rec.note : ""}`;
@@ -3994,10 +3994,10 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
               const chosen = maOpenJobs.filter(l => maForm.jobs.includes(l.id));
               const q = (maForm.q||"").trim().toLowerCase();
               const stF = maForm.st || "all";
-              const stCount = {}; maOpenJobs.forEach(l => { stCount[l.status] = (stCount[l.status]||0)+1; });
-              const overN = maOpenJobs.filter(l => ageOf(l) > MA.fixDays && !MA.exclude.includes(l.zone)).length;
+              // แยกตามสถานะปัจจุบันของงาน (แจ้งกล้องดับ แต่ถอดออกไปแล้ว = ถอดกล้อง) ให้ตรงกับแดชบอร์ด
+              const stCount = {}; maOpenJobs.forEach(l => { const k = openBucket(l); stCount[k] = (stCount[k]||0)+1; });
               const list = maOpenJobs.filter(l => !q || [l.cam,l.zone,l.status,l.detail].join(" ").toLowerCase().includes(q))
-                                     .filter(l => stF==="all" || (stF==="over" ? (ageOf(l) > MA.fixDays && !MA.exclude.includes(l.zone)) : l.status===stF))
+                                     .filter(l => stF==="all" || openBucket(l)===stF)
                                      .sort((x,y) => (maForm.jobs.includes(y.id)-maForm.jobs.includes(x.id)) || x.date.localeCompare(y.date));
               const open = maForm.pickOpen ?? (maForm.jobs.length===0);
               return <>
@@ -4015,26 +4015,20 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
                   : <div style={t.maPickBox}>
                       <div style={{display:"flex", gap:8, alignItems:"center", padding:8, borderBottom:`1px solid ${t.border}`}}>
                         <input value={maForm.q||""} onChange={e=>setMaForm({...maForm, q:e.target.value})} placeholder="🔍 ค้นหากล้อง / พื้นที่" style={{...t.input, padding:"8px 12px", fontSize:13.5, flex:1}}/>
+                        <Pick t={t} value={stF} onChange={v=>setMaForm({...maForm, st:v})} minWidth={220} style={stF!=="all"?t.selectOn:t.select}
+                              options={[["all","ทุกสถานะ","📹",null,`${maOpenJobs.length}`], ...["กล้องดับ","ภาพผิดปกติ","ปรับมุมกล้อง","ถอดกล้อง","กล้องสกปรก","เหตุการณ์อื่น"].filter(k=>stCount[k]).map(k=>[k,k,stOf(k).emoji,stOf(k).dot,`${stCount[k]}`])]}/>
                         {maForm.jobs.length>0 && <button type="button" onClick={()=>setMaForm({...maForm, pickOpen:false, q:""})} className="tap" style={{...t.exportBtn, padding:"8px 14px"}}>เสร็จ</button>}
-                      </div>
-                      <div style={{display:"flex", gap:6, padding:"8px 8px 6px", overflowX:"auto", borderBottom:`1px solid ${t.border}`, scrollbarWidth:"none"}}>
-                        {[["all","ทั้งหมด",maOpenJobs.length,"#64748B",""], ...(overN ? [["over","เกินกำหนด",overN,"#DC2626","⏰"]] : []),
-                          ...["กล้องดับ","ภาพผิดปกติ","ปรับมุมกล้อง","ถอดกล้อง","กล้องสกปรก","เหตุการณ์อื่น"].filter(k=>stCount[k]).map(k=>[k,k,stCount[k],stOf(k).dot,stOf(k).emoji])].map(([k,lb,n,c,ic]) => { const on = stF===k; return (
-                          <button key={k} type="button" onClick={()=>setMaForm({...maForm, st:k})} className="tap"
-                                  style={{flexShrink:0, display:"inline-flex", alignItems:"center", gap:5, padding:"5px 11px", borderRadius:999, fontFamily:"inherit", fontSize:12.5, fontWeight:700, cursor:"pointer",
-                                          border:`1.5px solid ${on ? c : hex(c,.25)}`, background: on ? c : hex(c,.07), color: on ? "#fff" : c}}>
-                            {ic && <Emo e={ic}/>}{lb}<span style={{fontSize:11, opacity:.85}}>{n}</span></button>); })}
                       </div>
                       <div style={{maxHeight:230, overflowY:"auto"}}>
                         {list.length===0 && <div style={{padding:16, textAlign:"center", color:t.dim, fontSize:13}}>{maOpenJobs.length ? "ไม่พบงานที่ค้นหา" : "ไม่มีงานซ่อมค้าง"}</div>}
-                        {list.map(l => { const on = maForm.jobs.includes(l.id); const c = stOf(l.status).dot; const d = ageOf(l); return (
+                        {list.map(l => { const on = maForm.jobs.includes(l.id); const cur = openBucket(l); const c = stOf(cur).dot; const d = ageOf(l); return (
                           <label key={l.id} className="tap" style={{...t.maPickRow, background:on?hex("#F59E0B", dark?.12:.07):"transparent"}}>
                             <input type="checkbox" checked={on} onChange={()=>toggle(l.id)} style={{width:18, height:18, accentColor:"#F59E0B", flexShrink:0}}/>
                             <span style={{flex:1, minWidth:0}}>
                               <b style={{fontFamily:mono, fontSize:13.5}}>{l.cam||l.zone}</b>
                               <span style={{display:"block", fontSize:12, color:t.dim, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis"}}>{MA.exclude.includes(l.zone) && <b style={{color:"#0EA5E9"}}>ในประกัน · </b>}{l.zone}{l.detail ? " · "+l.detail : ""}</span>
                             </span>
-                            <span style={{fontSize:11.5, fontWeight:700, color:c, background:hex(c,.12), padding:"2px 8px", borderRadius:999, whiteSpace:"nowrap"}}>{l.status}</span>
+                            <span style={{fontSize:11.5, fontWeight:700, color:c, background:hex(c,.12), padding:"2px 8px", borderRadius:999, whiteSpace:"nowrap"}} title={cur!==l.status ? `แจ้งครั้งแรก: ${l.status}` : ""}>{cur}</span>
                             <span style={{fontSize:11.5, width:48, textAlign:"right", color: d>MA.fixDays && !MA.exclude.includes(l.zone) ? "#DC2626" : t.dim, fontWeight: d>MA.fixDays ? 700 : 500}}>{d} วัน</span>
                           </label>); })}
                       </div>
