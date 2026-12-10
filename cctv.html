@@ -2740,17 +2740,32 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
                       {!onsite && <span style={t.maStPill("#64748B")}>ไม่นับโควตา Onsite</span>}
                     </div>
 
-                    {cams.length>0 ? (
-                    <div style={{marginTop:10}}>
-                      <div style={{display:"flex", alignItems:"center", gap:8, flexWrap:"wrap", marginBottom:2}}>
-                        <b style={{fontSize:14}}>{todo.length ? `กล้องที่ช่างแก้ · ตอนนี้เป็นยังไง? (รอตรวจ ${todo.length} ตัว)` : "กล้องที่ช่างแก้ · ไอทีตรวจครบแล้ว"}</b>
-                        <span style={{flex:1}}/>
-                        {isAdmin && todo.length>1 && <button onClick={()=>setJobResult(todo.map(x=>({vid:x.v.id, id:x.j.id})), "ok")} className="tap" style={{...t.maBtn({c:"#16A34A", solid:false}), padding:"5px 12px", fontSize:12.5}}>✓ ภาพขึ้นทุกตัว ({todo.length})</button>}
-                      </div>
-                      {cams.map(({v, j, k}) => {
+                    {cams.length>0 && <div style={{display:"flex", alignItems:"center", gap:8, flexWrap:"wrap", marginTop:8}}>
+                      <span style={{fontSize:13, color: todo.length ? "#7C3AED" : "#16A34A", fontWeight:700}}>{todo.length ? `กล้องรอไอทีตรวจ ${todo.length} ตัว · เลือกว่าตอนนี้เป็นยังไง` : "ไอทีตรวจกล้องครบแล้ว"}</span>
+                      <span style={{flex:1}}/>
+                      {isAdmin && todo.length>1 && <button onClick={()=>setJobResult(todo.map(x=>({vid:x.v.id, id:x.j.id})), "ok")} className="tap" style={{...t.maBtn({c:"#16A34A", solid:false}), padding:"5px 12px", fontSize:12.5}}>✓ ภาพขึ้นทุกตัว ({todo.length})</button>}
+                    </div>}
+
+                    {/* แต่ละบันทึกของช่าง: สิ่งที่ช่างแจ้ง + กล้องในบันทึกนั้น */}
+                    <div style={{display:"flex", flexDirection:"column", gap:8, marginTop:10}}>
+                {g.items.map(v => { const ty = MA_TYPES[v.type] || MA_TYPES.onsite; const im = v.img ? imgOf({img:v.img}) : "";
+                  const mine = cams.filter(x => x.v.id===v.id);
+                return (
+                <div key={v.id} style={{...t.maVisitItem, opacity: v.status==="rejected" ? .6 : 1}}>
+                  <div style={{display:"flex", gap:10, alignItems:"flex-start"}}>
+                    <div style={{flex:1, minWidth:0}}>
+                      <div style={{fontSize:12, color:t.dim}}>{ty.short} · ลงโดย {v.by||"—"}{mine.length ? ` · ${mine.length} กล้อง` : ""}{v.status==="rejected" ? " · ไม่นับ" : ""}</div>
+                      <div style={{fontSize:15, fontWeight:600, whiteSpace:"pre-wrap", marginTop:2}}>{v.note || <span style={{color:t.dim, fontWeight:400}}>(ช่างไม่ได้เขียนรายละเอียด)</span>}</div>
+                    </div>
+                    {im && <img src={im} onClick={()=>setPreview(im)} style={{width:72, height:56, objectFit:"cover", borderRadius:10, cursor:"zoom-in"}}/>}
+                    {canEditMa(v) && <button onClick={()=>delMa(v)} className="tap" title="ลบบันทึกนี้" aria-label="ลบบันทึก" style={{...t.maBtn({c:"#EF4444", solid:false}), padding:"4px 9px", fontSize:12}}><Emo e="🗑"/></button>}
+                  </div>
+                  {mine.length===0 && v.type==="onsite" && <div style={{marginTop:6, fontSize:12.5, color:"#B45309"}}><Emo e="⚠"/> ไม่ได้ระบุกล้อง</div>}
+                  {mine.length>0 && <div style={{marginTop:6}}>
+                      {mine.map(({j, k}) => {
                         const res = k==="ok" ? ["ภาพขึ้นแล้ว · ปิดงาน","#16A34A"] : k==="fail" ? ["ยังดับอยู่ · ส่งกลับให้ช่าง","#EF4444"] : k==="removed" ? ["ถอดกล้อง · รอติดตั้งกลับ","#0EA5E9"] : k==="dirty" ? ["ภาพยังไม่ชัด · รอทำความสะอาด","#A0784F"] : k==="" ? ["ช่างยังไม่ได้ปิดงาน","#64748B"] : ["รอไอทีตรวจ","#7C3AED"];
                         return (
-                        <div key={v.id+"_"+j.id} style={t.maCheckRow}>
+                        <div key={j.id} style={t.maCheckRow}>
                           <div style={{flex:"1 1 160px", minWidth:0}}>
                             <b style={{fontFamily:mono, fontSize:13.5}}>{j.cam}</b>
                             <span style={{fontSize:12, color:t.dim}}> · แจ้ง: {j.reported || j.status}</span>
@@ -2764,21 +2779,7 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
                               </span>
                             : <span style={{fontSize:12.5, fontWeight:700, color:res[1], background:hex(res[1],.1), padding:"3px 10px", borderRadius:999, whiteSpace:"nowrap", marginLeft:"auto"}}>{res[0]}</span>}
                         </div>); })}
-                    </div>)
-                    : g.items.some(v => v.type==="onsite") && <div style={{marginTop:10, fontSize:13, color:"#B45309"}}><Emo e="⚠"/> ช่างลง Onsite แต่ไม่ได้ระบุกล้อง</div>}
-
-                    <div style={{display:"flex", flexDirection:"column", gap:6, marginTop:10}}>
-                {g.items.map(v => { const ty = MA_TYPES[v.type] || MA_TYPES.onsite; const im = v.img ? imgOf({img:v.img}) : "";
-                return (
-                <div key={v.id} style={{...t.maVisitItem, opacity: v.status==="rejected" ? .6 : 1}}>
-                  <div style={{display:"flex", gap:10, alignItems:"flex-start"}}>
-                    <div style={{flex:1, minWidth:0}}>
-                      <div style={{fontSize:12, color:t.dim}}>{ty.short} · ลงโดย {v.by||"—"}{v.status==="rejected" ? " · ไม่นับ" : ""}</div>
-                      {v.note && <div style={{fontSize:14.5, whiteSpace:"pre-wrap", marginTop:2}}>{v.note}</div>}
-                    </div>
-                    {im && <img src={im} onClick={()=>setPreview(im)} style={{width:72, height:56, objectFit:"cover", borderRadius:10, cursor:"zoom-in"}}/>}
-                    {canEditMa(v) && <button onClick={()=>delMa(v)} className="tap" title="ลบบันทึกนี้" aria-label="ลบบันทึก" style={{...t.maBtn({c:"#EF4444", solid:false}), padding:"4px 9px", fontSize:12}}><Emo e="🗑"/></button>}
-                  </div>
+                  </div>}
                 </div>);
               })}
                     </div>
