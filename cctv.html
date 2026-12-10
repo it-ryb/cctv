@@ -3993,7 +3993,11 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
               const ageOf = (l) => Math.max(0, Math.round((new Date(todayISO()+"T00:00:00") - new Date(l.date+"T00:00:00"))/86400000));
               const chosen = maOpenJobs.filter(l => maForm.jobs.includes(l.id));
               const q = (maForm.q||"").trim().toLowerCase();
+              const stF = maForm.st || "all";
+              const stCount = {}; maOpenJobs.forEach(l => { stCount[l.status] = (stCount[l.status]||0)+1; });
+              const overN = maOpenJobs.filter(l => ageOf(l) > MA.fixDays && !MA.exclude.includes(l.zone)).length;
               const list = maOpenJobs.filter(l => !q || [l.cam,l.zone,l.status,l.detail].join(" ").toLowerCase().includes(q))
+                                     .filter(l => stF==="all" || (stF==="over" ? (ageOf(l) > MA.fixDays && !MA.exclude.includes(l.zone)) : l.status===stF))
                                      .sort((x,y) => (maForm.jobs.includes(y.id)-maForm.jobs.includes(x.id)) || x.date.localeCompare(y.date));
               const open = maForm.pickOpen ?? (maForm.jobs.length===0);
               return <>
@@ -4013,6 +4017,14 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
                         <input value={maForm.q||""} onChange={e=>setMaForm({...maForm, q:e.target.value})} placeholder="🔍 ค้นหากล้อง / พื้นที่" style={{...t.input, padding:"8px 12px", fontSize:13.5, flex:1}}/>
                         {maForm.jobs.length>0 && <button type="button" onClick={()=>setMaForm({...maForm, pickOpen:false, q:""})} className="tap" style={{...t.exportBtn, padding:"8px 14px"}}>เสร็จ</button>}
                       </div>
+                      <div style={{display:"flex", gap:6, padding:"8px 8px 6px", overflowX:"auto", borderBottom:`1px solid ${t.border}`, scrollbarWidth:"none"}}>
+                        {[["all","ทั้งหมด",maOpenJobs.length,"#64748B",""], ...(overN ? [["over","เกินกำหนด",overN,"#DC2626","⏰"]] : []),
+                          ...["กล้องดับ","ภาพผิดปกติ","ปรับมุมกล้อง","ถอดกล้อง","กล้องสกปรก","เหตุการณ์อื่น"].filter(k=>stCount[k]).map(k=>[k,k,stCount[k],stOf(k).dot,stOf(k).emoji])].map(([k,lb,n,c,ic]) => { const on = stF===k; return (
+                          <button key={k} type="button" onClick={()=>setMaForm({...maForm, st:k})} className="tap"
+                                  style={{flexShrink:0, display:"inline-flex", alignItems:"center", gap:5, padding:"5px 11px", borderRadius:999, fontFamily:"inherit", fontSize:12.5, fontWeight:700, cursor:"pointer",
+                                          border:`1.5px solid ${on ? c : hex(c,.25)}`, background: on ? c : hex(c,.07), color: on ? "#fff" : c}}>
+                            {ic && <Emo e={ic}/>}{lb}<span style={{fontSize:11, opacity:.85}}>{n}</span></button>); })}
+                      </div>
                       <div style={{maxHeight:230, overflowY:"auto"}}>
                         {list.length===0 && <div style={{padding:16, textAlign:"center", color:t.dim, fontSize:13}}>{maOpenJobs.length ? "ไม่พบงานที่ค้นหา" : "ไม่มีงานซ่อมค้าง"}</div>}
                         {list.map(l => { const on = maForm.jobs.includes(l.id); const c = stOf(l.status).dot; const d = ageOf(l); return (
@@ -4020,10 +4032,10 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
                             <input type="checkbox" checked={on} onChange={()=>toggle(l.id)} style={{width:18, height:18, accentColor:"#F59E0B", flexShrink:0}}/>
                             <span style={{flex:1, minWidth:0}}>
                               <b style={{fontFamily:mono, fontSize:13.5}}>{l.cam||l.zone}</b>
-                              <span style={{display:"block", fontSize:12, color:t.dim, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis"}}>{l.zone}{l.detail ? " · "+l.detail : ""}</span>
+                              <span style={{display:"block", fontSize:12, color:t.dim, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis"}}>{MA.exclude.includes(l.zone) && <b style={{color:"#0EA5E9"}}>ในประกัน · </b>}{l.zone}{l.detail ? " · "+l.detail : ""}</span>
                             </span>
                             <span style={{fontSize:11.5, fontWeight:700, color:c, background:hex(c,.12), padding:"2px 8px", borderRadius:999, whiteSpace:"nowrap"}}>{l.status}</span>
-                            <span style={{fontSize:11.5, width:48, textAlign:"right", color: d>MA.fixDays ? "#DC2626" : t.dim, fontWeight: d>MA.fixDays ? 700 : 500}}>{d} วัน</span>
+                            <span style={{fontSize:11.5, width:48, textAlign:"right", color: d>MA.fixDays && !MA.exclude.includes(l.zone) ? "#DC2626" : t.dim, fontWeight: d>MA.fixDays ? 700 : 500}}>{d} วัน</span>
                           </label>); })}
                       </div>
                     </div>}
