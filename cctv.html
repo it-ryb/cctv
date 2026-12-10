@@ -2039,26 +2039,39 @@ function App() {
     setToast(isAdmin ? "✅ บันทึก MA แล้ว" : "✅ ส่งบันทึกแล้ว รอไอทียืนยันการเข้างานและตรวจกล้อง"); setTimeout(()=>setToast(""),2800);
   };
   // ไอทีตรวจกล้องหลังช่างซ่อม: ใช้ได้ → ปิดงาน · ยังไม่ได้ → เปิดงานกลับ
-  const verifyJobs = (visitId, jobIds, ok) => {
-    const v = maVisits.find(x => x.id===visitId); if (!v) return;
+  // picks: [{vid, id}] ข้ามหลายบันทึกในวันเดียวกันได้
+  const verifyJobs = (picks, ok) => {
+    if (!picks.length) return;
     const fixer = "ช่างผู้รับเหมา (DD)";
-    setMaVisits(maVisits.map(x => x.id!==visitId ? x : {...x, jobs: x.jobs.map(j => jobIds.includes(j.id) ? {...j, check: ok ? "ok" : "fail", checkBy: myName, checkAt: todayISO()} : j)}));
+    const has = (vid, id) => picks.some(p => p.vid===vid && p.id===id);
+    const found = picks.map(p => { const v = maVisits.find(x => x.id===p.vid); const j = v && (v.jobs||[]).find(x => x.id===p.id); return v && j ? {v, j} : null; }).filter(Boolean);
+    if (!found.length) return;
+    setMaVisits(maVisits.map(x => !picks.some(p => p.vid===x.id) ? x : {...x, jobs: x.jobs.map(j => has(x.id, j.id) ? {...j, check: ok ? "ok" : "fail", checkBy: myName, checkAt: todayISO()} : j)}));
     setLogs(logs.map(l => {
-      if (!jobIds.includes(l.id)) return l;
-      const j = v.jobs.find(x => x.id===l.id) || {};
-      const { verify, ...rest } = l;
+      const f = found.find(x => x.j.id===l.id); if (!f) return l;
+      const { v, j } = f; const { verify, ...rest } = l;
       return ok ? {...rest, fix: DONE, fixDate: v.date, fixBy: l.fixBy || fixer, fixNote: [l.fixNote, `[ไอทีตรวจ ${fmtTH(todayISO())}] ${checkWords(j).ok} ✓`].filter(Boolean).join("\n")}
                 : {...rest, fix: j.prevFix && j.prevFix!==DONE ? j.prevFix : WAIT_REPAIR, fixNote: [l.fixNote, `[ไอทีตรวจ ${fmtTH(todayISO())}] ${checkWords(j).fail} ✗`].filter(Boolean).join("\n")};
     }));
-    const cams = v.jobs.filter(j => jobIds.includes(j.id)).map(j => `${j.cam} (${ok ? checkWords(j).ok : checkWords(j).fail})`).join(", ");
-    logAudit("fix", `ตรวจกล้องหลัง MA ${fmtTH(v.date)}`, `${cams} · ${ok ? "ปิดงาน" : "เปิดงานกลับ"}`);
-    setToast(ok ? `✅ ตรวจแล้วเรียบร้อย ปิดงาน ${jobIds.length} รายการ` : `↩ เปิดงานกลับ ${jobIds.length} รายการ`); setTimeout(()=>setToast(""),2600);
+    const cams = found.map(({j}) => `${j.cam} (${ok ? checkWords(j).ok : checkWords(j).fail})`).join(", ");
+    logAudit("fix", `ตรวจกล้องหลัง MA ${fmtTH(found[0].v.date)}`, `${cams} · ${ok ? "ปิดงาน" : "เปิดงานกลับ"}`);
+    setToast(ok ? `✅ ตรวจแล้วเรียบร้อย ปิดงาน ${found.length} รายการ` : `↩ เปิดงานกลับ ${found.length} รายการ`); setTimeout(()=>setToast(""),2600);
+  };
+  // ตรวจแล้วพบว่าช่างถอดกล้องไป (แจ้งมาเป็นอาการอื่น) → เปลี่ยนเป็นถอดกล้อง · รอติดตั้งกลับ
+  const markRemoved = (vid, id) => {
+    const v = maVisits.find(x => x.id===vid); const j = v && (v.jobs||[]).find(x => x.id===id); if (!j) return;
+    const from = j.status;
+    setMaVisits(maVisits.map(x => x.id!==vid ? x : {...x, jobs: x.jobs.map(q => q.id===id ? {...q, check:"removed", status:"ถอดกล้อง", reported: q.reported || from, prevFix: WAIT_INSTALL, checkBy: myName, checkAt: todayISO()} : q)}));
+    setLogs(logs.map(l => { if (l.id!==id) return l; const { verify, ...rest } = l;
+      return {...rest, status:"ถอดกล้อง", fix: WAIT_INSTALL, fixNote: [l.fixNote, `[ไอทีตรวจ ${fmtTH(todayISO())}] แจ้งเป็น${from} → ช่างถอดกล้องไป รอติดตั้งกลับ`].filter(Boolean).join("\n")}; }));
+    logAudit("edit", `${j.cam} (MA ${fmtTH(v.date)})`, `อาการ: ${from} → ถอดกล้อง · รอติดตั้งกลับ`);
+    setToast(`📦 ${j.cam} เปลี่ยนเป็นถอดกล้อง · รอติดตั้งกลับ`); setTimeout(()=>setToast(""),2600);
   };
   const setMaStatusMany = (ids, status) => {
     const vs = maVisits.filter(v => ids.includes(v.id)); if (!vs.length) return;
-    logAudit(status==="ok"?"ma_ok":"ma_rej", `MA ${fmtTH(vs[0].date)} (ทั้งรอบ)`, `${vs.length} บันทึก · ${status==="ok"?"ยืนยัน":"ไม่นับ"}`);
-    setMaVisits(maVisits.map(v => ids.includes(v.id) ? {...v, status, okBy: myName, okAt: todayISO()} : v));
-    setToast(status==="ok" ? `✅ ยืนยันทั้งรอบ ${vs.length} บันทึก · นับ 1 รอบ` : `🚫 ไม่นับทั้งรอบแล้ว`); setTimeout(()=>setToast(""),2600);
+    logAudit(status==="ok"?"ma_ok":status==="rejected"?"ma_rej":"edit", `MA ${fmtTH(vs[0].date)} (ทั้งวัน)`, `${vs.length} บันทึก · ${status==="ok"?"ยืนยันว่าช่างเข้ามาจริง":status==="rejected"?"ไม่นับ":"กลับเป็นรอยืนยัน"}`);
+    setMaVisits(maVisits.map(v => ids.includes(v.id) ? {...v, status, okBy: status==="pending" ? "" : myName, okAt: status==="pending" ? "" : todayISO()} : v));
+    setToast(status==="ok" ? `✅ ยืนยันแล้ว · นับเป็น 1 รอบ` : status==="rejected" ? `🚫 ไม่นับวันนี้แล้ว` : "↩ กลับเป็นรอยืนยัน"); setTimeout(()=>setToast(""),2600);
   };
   const setMaStatus = (id, status) => {
     { const v = maVisits.find(x=>x.id===id); if (v) logAudit(status==="ok"?"ma_ok":status==="rejected"?"ma_rej":"edit", `MA ${fmtTH(v.date)}`, `${MA_TYPES[v.type]?.short||v.type} · ${v.by||""} · ${status==="ok"?"ยืนยัน":status==="rejected"?"ไม่นับ":"กลับเป็นรอยืนยัน"}`); }
@@ -2679,7 +2692,7 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
               <div style={t.maTile}><div style={t.maLabel}><Emo e="👷"/> Onsite ที่ยืนยันแล้ว</div><div style={{...t.maNum, color: okOn>MA.onsiteQuota?"#F59E0B":t.text}}>{okOn}<span style={t.maOf}> / {MA.onsiteQuota} ครั้ง</span></div><div style={t.maFoot}>{okOn>MA.onsiteQuota ? `เกินโควตา ${okOn-MA.onsiteQuota} ครั้ง ≈ ${((okOn-MA.onsiteQuota)*MA.onsiteFee).toLocaleString()} บาท` : `เหลือ ${MA.onsiteQuota-okOn} ครั้งในสัญญา`}</div></div>
               <div style={t.maTile}><div style={t.maLabel}><Emo e="📅"/> ตรวจระบบทุก {MA.checkMonths} เดือน</div><div style={t.maNum}>{roundsDone}<span style={t.maOf}> / {rounds.length} รอบ</span></div>
                 <div style={{display:"flex", gap:6, flexWrap:"wrap", marginTop:6}}>{rounds.map(r=><span key={r.i} title={`${fmtTH(r.from)} – ${fmtTH(r.to)}`} style={t.maRound({done:r.done, past:maDaysTo(r.to)<0})}>{r.done?"✓":r.i}</span>)}</div></div>
-              <div style={t.maTile}><div style={t.maLabel}><Emo e="⏳"/> รอไอทียืนยัน</div><div style={{...t.maNum, color: maPending?"#F59E0B":t.dimColor}}>{maPending}</div><div style={t.maFoot}>{isAdmin ? "ตรวจแล้วกดยืนยันด้านล่าง" : "ไอทีจะยืนยันให้"}</div></div>
+              <div style={t.maTile}><div style={t.maLabel}><Emo e="⏳"/> รอไอทียืนยัน</div><div style={{...t.maNum, color: maPending?"#F59E0B":t.dimColor}}>{maPending}</div><div style={t.maFoot}>{isAdmin ? "ยืนยันการเข้างาน + ตรวจกล้อง ด้านล่าง" : "ไอทีจะยืนยันให้"}</div></div>
             </div>
             <div style={{display:"flex", flexDirection:"column", gap:12, marginTop:18}}>
               {list.length===0 && <div style={{...t.panel, textAlign:"center", color:t.dim, padding:40}}><Emo e="📭"/> ยังไม่มีบันทึก MA · กด "ลงบันทึกการเข้างาน" เพื่อเริ่ม</div>}
@@ -2690,84 +2703,95 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
                   const pend = g.items.filter(v => v.status==="pending");
                   const onsite = g.items.some(v => v.type==="onsite");
                   const k = okDays.indexOf(g.date);
-                  const jobsN = g.items.reduce((n,v) => n + (v.jobs ? v.jobs.length : 0), 0);
                   const allOk = g.items.every(v => v.status==="ok"), allRej = g.items.every(v => v.status==="rejected");
-                  const c = allOk ? "#16A34A" : allRej ? "#EF4444" : "#F59E0B";
+                  // กล้องทั้งวันรวมเป็นรายการเดียว (ไม่ต้องไล่ทีละบันทึก)
+                  const kOf = (v, j) => j.check===undefined ? (v.closed ? "legacy" : "") : j.check;
+                  const cams = g.items.flatMap(v => (v.jobs||[]).map(j => ({ v, j, k: kOf(v, j) })));
+                  const todo = cams.filter(x => x.k==="pending" || x.k==="legacy");
+                  const doneN = cams.filter(x => x.k==="ok" || x.k==="removed").length;
+                  const camsDone = cams.length>0 && todo.length===0;
+                  const allDone = !pend.length && (!cams.length || camsDone);
+                  const c = allRej ? "#EF4444" : allDone ? "#16A34A" : "#F59E0B";
+                  const step1 = pend.length ? "now" : allRej ? "no" : "ok";
+                  const CK = { ok:["#16A34A","✅"], fail:["#EF4444","❌"], removed:["#0EA5E9","📦"], "":["#64748B","🔧"] };
                   return (
                   <div key={g.date} style={{...t.maRow, borderLeftColor: c}}>
-                    <div style={{display:"flex", alignItems:"center", gap:12, flexWrap:"wrap"}}>
-                      <div style={{minWidth:120}}>
-                        <div style={{fontWeight:800, fontSize:17}}>{fmtTH(g.date)}</div>
-                        <div style={{fontSize:12.5, fontWeight:700, color: k>=0 ? "#16A34A" : t.dim}}>{k>=0 ? `เข้างานรอบที่ ${k+1}` : onsite ? "รอยืนยันเป็นรอบเข้างาน" : "ไม่นับโควตา Onsite"}</div>
-                      </div>
-                      <div style={{display:"flex", gap:6, flexWrap:"wrap", flex:1}}>
-                        <span style={t.maStPill(c)}><Emo e={allOk?"✅":allRej?"🚫":"⏳"}/> เข้างาน: {allOk ? "ยืนยันแล้ว" : allRej ? "ไม่นับ" : `รอยืนยัน ${pend.length}`}</span>
-                        {(() => { const pj = g.items.reduce((n,v)=>n+(v.jobs||[]).filter(j=>j.check==="pending").length,0); return pj>0 && <span style={t.maStPill("#7C3AED")}><Emo e="🔍"/> รอตรวจกล้อง {pj}</span>; })()}
-                        <span style={t.maStPill("#64748B")}><Emo e="📝"/> {g.items.length} บันทึก</span>
-                        {jobsN>0 && <span style={t.maStPill("#0EA5E9")}><Emo e="🔧"/> {jobsN} กล้อง</span>}
-                      </div>
-                      {isAdmin && pend.length>0 && <div style={{display:"flex", gap:8}}>
-                        <button onClick={()=>setMaStatusMany(pend.map(v=>v.id),"rejected")} className="tap" style={t.maBtn({c:"#EF4444", solid:false})}>ไม่นับทั้งรอบ</button>
-                        <button onClick={()=>setMaStatusMany(pend.map(v=>v.id),"ok")} className="tap" style={t.maBtn({c:"#16A34A", solid:true})}><Emo e="✅"/> ยืนยันเข้างานทั้งรอบ{pend.length>1 ? ` (${pend.length})` : ""}</button>
-                      </div>}
+                    <div style={{display:"flex", alignItems:"baseline", gap:10, flexWrap:"wrap"}}>
+                      <div style={{fontWeight:800, fontSize:17}}>{fmtTH(g.date)}</div>
+                      <div style={{fontSize:13, fontWeight:700, color: k>=0 ? "#16A34A" : t.dim}}>{k>=0 ? `เข้างานรอบที่ ${k+1}` : allRej ? "ไม่นับ" : onsite ? "ยังไม่นับรอบ" : "ไม่นับโควตา Onsite"}</div>
+                      <span style={{flex:1}}/>
+                      <span style={{fontSize:13, fontWeight:700, color:c}}><Emo e={allDone?"✅":allRej?"🚫":"⏳"}/> {allRej ? "ไม่นับวันนี้" : allDone ? "เสร็จครบแล้ว" : isAdmin ? "รอไอทีทำต่อ" : "รอไอทีตรวจ"}</span>
                     </div>
-                    <div style={{display:"flex", flexDirection:"column", gap:8, marginTop:12}}>
-                {g.items.map(v => { const ty = MA_TYPES[v.type] || MA_TYPES.onsite; const st = ST_MA[v.status] || ST_MA.pending; const im = v.img ? imgOf({img:v.img}) : "";
+
+                    {/* ขั้นที่ 1: ช่างเข้ามาจริงไหม (วันละครั้ง) */}
+                    <div style={t.maStep}>
+                      <span style={t.maStepNo(step1==="now" ? "#F59E0B" : step1==="ok" ? "#16A34A" : "#EF4444")}>{step1==="ok" ? "✓" : step1==="no" ? "✕" : "1"}</span>
+                      <div style={{flex:1, minWidth:180}}>
+                        <div style={{fontWeight:700, fontSize:14.5}}>ช่างเข้ามาวันนี้จริงไหม?</div>
+                        <div style={{fontSize:12.5, color:t.dim}}>{step1==="ok" ? `ยืนยันแล้ว${g.items[0].okBy ? ` โดย ${g.items[0].okBy}` : ""}${onsite ? " · นับเป็น 1 รอบ" : ""}` : step1==="no" ? "ไม่นับวันนี้" : onsite ? "กดยืนยัน = นับเป็นรอบเข้างาน (วันละ 1 รอบ ไม่ว่าจะลงกี่บันทึก)" : "วันนี้ไม่มี Onsite จึงไม่นับโควตา"}</div>
+                      </div>
+                      {isAdmin && (pend.length
+                        ? <div style={{display:"flex", gap:8}}>
+                            <button onClick={()=>setMaStatusMany(pend.map(v=>v.id),"rejected")} className="tap" style={t.maBtn({c:"#EF4444", solid:false})}>ไม่มา / ไม่นับ</button>
+                            <button onClick={()=>setMaStatusMany(pend.map(v=>v.id),"ok")} className="tap" style={t.maBtn({c:"#16A34A", solid:true})}><Emo e="✅"/> มาจริง ยืนยัน</button>
+                          </div>
+                        : <button onClick={()=>setMaStatusMany(g.items.map(v=>v.id),"pending")} className="tap" style={{...t.maBtn({c:"#64748B", solid:false}), padding:"5px 12px", fontSize:12.5}}>↩ แก้</button>)}
+                    </div>
+
+                    {/* ขั้นที่ 2: ไปดูภาพกล้องที่ช่างแก้ */}
+                    {cams.length>0 && (
+                    <div style={t.maStep}>
+                      <span style={t.maStepNo(camsDone ? "#16A34A" : "#7C3AED")}>{camsDone ? "✓" : "2"}</span>
+                      <div style={{flex:1, minWidth:0}}>
+                        <div style={{display:"flex", alignItems:"center", gap:8, flexWrap:"wrap"}}>
+                          <div style={{flex:1, minWidth:180}}>
+                            <div style={{fontWeight:700, fontSize:14.5}}>เปิดดูภาพกล้องที่ช่างแก้ แล้วกดผล</div>
+                            <div style={{fontSize:12.5, color:t.dim}}>ตรวจแล้ว {doneN}/{cams.length} ตัว · ผ่าน = ปิดงาน · ไม่ผ่าน = งานกลับไปรอช่าง</div>
+                          </div>
+                          {isAdmin && todo.length>1 && <button onClick={()=>verifyJobs(todo.map(x=>({vid:x.v.id, id:x.j.id})), true)} className="tap" style={{...t.maBtn({c:"#16A34A", solid:false}), padding:"5px 12px", fontSize:12.5}}><Emo e="✅"/> ผ่านทั้งหมด ({todo.length})</button>}
+                        </div>
+                        <div style={{marginTop:6}}>
+                          {cams.map(({v, j, k}) => { const w = checkWords(j); const [cc, ic] = CK[k] || CK[""];
+                            const lb = k==="ok" ? w.ok : k==="fail" ? w.fail : k==="removed" ? "ถอดไป · รอติดตั้งกลับ" : k==="legacy" ? "ปิดแล้ว · ยังไม่ได้ตรวจ" : k==="pending" ? "รอไอทีตรวจ" : "ช่างไม่ได้ปิดงาน";
+                            return (
+                            <div key={v.id+"_"+j.id} style={t.maCheckRow}>
+                              <div style={{flex:"1 1 160px", minWidth:0}}>
+                                <b style={{fontFamily:mono, fontSize:13, display:"block", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>{j.cam}</b>
+                                <span style={{fontSize:11.5, color:t.dim}}>{(j.prevFix || defaultFix(j.status))===WAIT_INSTALL ? "ช่างติดตั้งกลับ" : (j.prevFix || defaultFix(j.status))===WAIT_CLEAN ? "ช่างทำความสะอาด" : `ช่างซ่อม · ${j.status}`}{j.reported ? ` (แจ้งมาเป็น${j.reported})` : ""}{k==="legacy" ? " · ปิดก่อนมีระบบตรวจ" : ""}</span>
+                              </div>
+                              {isAdmin && (k==="pending" || k==="legacy")
+                                ? <span style={{display:"flex", gap:6, flexShrink:0, marginLeft:"auto", flexWrap:"wrap", justifyContent:"flex-end"}}>
+                                    {(j.prevFix || defaultFix(j.status))!==WAIT_INSTALL && <button onClick={()=>markRemoved(v.id, j.id)} className="tap" title="ตรวจแล้วพบว่าช่างถอดกล้องออกไป → เปลี่ยนอาการเป็นถอดกล้อง และรอติดตั้งกลับ" style={{...t.maBtn({c:"#0EA5E9", solid:false}), padding:"5px 10px", fontSize:12.5}}><Emo e="📦"/> ช่างถอดไป</button>}
+                                    <button onClick={()=>verifyJobs([{vid:v.id, id:j.id}], false)} className="tap" style={{...t.maBtn({c:"#EF4444", solid:false}), padding:"5px 10px", fontSize:12.5}}>✗ {w.noBtn}</button>
+                                    <button onClick={()=>verifyJobs([{vid:v.id, id:j.id}], true)} className="tap" style={{...t.maBtn({c:"#16A34A", solid:true}), padding:"5px 10px", fontSize:12.5}}>✓ {w.okBtn}</button>
+                                  </span>
+                                : <span style={{fontSize:12, fontWeight:700, color: k==="pending"||k==="legacy" ? "#7C3AED" : cc, background:hex(k==="pending"||k==="legacy" ? "#7C3AED" : cc,.1), padding:"3px 10px", borderRadius:999, whiteSpace:"nowrap"}}><Emo e={k==="pending"||k==="legacy" ? "🔍" : ic}/> {lb}</span>}
+                            </div>); })}
+                        </div>
+                      </div>
+                    </div>)}
+                    {onsite && cams.length===0 && <div style={{...t.maStep, color:"#B45309", fontSize:13}}><Emo e="⚠"/> ช่างลง Onsite แต่ไม่ได้ระบุกล้อง · ถามช่างว่าแก้ตัวไหน</div>}
+
+                    {/* สิ่งที่ช่างบันทึก */}
+                    <div style={{fontSize:12, fontWeight:700, color:t.dim, margin:"12px 0 6px"}}>สิ่งที่ช่างบันทึก ({g.items.length})</div>
+                    <div style={{display:"flex", flexDirection:"column", gap:6}}>
+                {g.items.map(v => { const ty = MA_TYPES[v.type] || MA_TYPES.onsite; const im = v.img ? imgOf({img:v.img}) : "";
                 return (
                 <div key={v.id} style={{...t.maVisitItem, opacity: v.status==="rejected" ? .6 : 1}}>
-                  <div style={{display:"flex", gap:14, alignItems:"flex-start", flexWrap:"wrap"}}>
-                    <div style={{minWidth:110}}><div style={{fontWeight:700, fontSize:14}}><Emo e="👷"/> {v.tech || v.by}</div><div style={{fontSize:12, color:t.dim}}>ลงโดย {v.by||"—"}</div></div>
-                    <div style={{flex:1, minWidth:220}}>
-                      <div style={{display:"flex", gap:8, flexWrap:"wrap", alignItems:"center"}}>
-                        <span style={t.maTypePill(ty.c)}><Emo e={ty.e}/> {ty.short}</span>
-                        {v.type==="onsite" && !(v.jobs && v.jobs.length) && <span style={t.maStPill("#DC2626")} title="Onsite แต่ไม่ได้เลือกกล้อง · ถามช่างว่าแก้ตัวไหน หรือเปลี่ยนเป็นตรวจระบบ"><Emo e="⚠"/> ไม่ระบุกล้อง</span>}
-                        <span style={t.maStPill(st[1])}><Emo e={st[2]}/> {st[0]}{v.status!=="pending" && v.okBy ? ` · ${v.okBy}` : ""}</span>
-                      </div>
-                      {v.note && <div style={{marginTop:8, fontSize:14.5, whiteSpace:"pre-wrap"}}>{v.note}</div>}
-                      {v.jobs && v.jobs.length>0 && (() => {
-                        // สถานะกล้องแต่ละตัว: เก่า (ไม่มี check) ถือว่าปิดไปแล้ว
-                        const CK = { pending:["รอไอทีตรวจ","#7C3AED","🔍"], ok:["ไอทีตรวจแล้ว","#16A34A","✅"], fail:["ยังไม่เรียบร้อย","#EF4444","❌"], legacy:["ปิดแล้ว · ยังไม่ได้ตรวจ","#B45309","⚠"], "":["ไม่ได้ปิดงาน","#64748B","🔧"] };
-                        // บันทึกก่อนมีระบบตรวจ: ปิดงานไปแล้วแต่ไอทียังไม่ได้ตรวจ → ให้ตรวจย้อนหลังได้
-                        const kOf = (j) => j.check===undefined ? (v.closed ? "legacy" : "") : j.check;
-                        const pendJ = v.jobs.filter(j => ["pending","legacy"].includes(kOf(j)));
-                        return (
-                        <div style={t.maCheckBox}>
-                          <div style={{display:"flex", alignItems:"center", gap:8, marginBottom:6}}>
-                            <b style={{fontSize:13}}><Emo e="📹"/> ตรวจกล้องที่ช่างซ่อม</b>
-                            <span style={{fontSize:12, color:t.dim}}>ไอทีตรวจแล้ว {v.jobs.filter(j=>j.check==="ok").length}/{v.jobs.length}</span>
-                            {isAdmin && pendJ.length>1 && <button onClick={()=>verifyJobs(v.id, pendJ.map(j=>j.id), true)} className="tap" style={{...t.maBtn({c:"#16A34A", solid:false}), marginLeft:"auto", padding:"5px 12px", fontSize:12.5}}><Emo e="✅"/> เรียบร้อยทั้งหมด ({pendJ.length})</button>}
-                          </div>
-                          {v.jobs.map(j => { const k = kOf(j); const [lb0,c,ic] = CK[k] || CK[""]; const w = checkWords(j);
-                            const lb = k==="ok" ? `ไอทีตรวจแล้ว · ${w.ok}` : k==="fail" ? w.fail : lb0; return (
-                            <div key={j.id} style={t.maCheckRow}>
-                              <b style={{fontFamily:mono, fontSize:13, flex:1, minWidth:0, overflow:"hidden", textOverflow:"ellipsis"}}>{j.cam}</b>
-                              <span style={{fontSize:11.5, color:t.dim}}>{j.status}</span>
-                              {isAdmin && (k==="pending" || k==="legacy")
-                                ? <span style={{display:"flex", gap:6, alignItems:"center"}}>
-                                    {k==="legacy" && <span style={{fontSize:11, color:"#B45309"}}>ปิดก่อนมีระบบตรวจ</span>}
-                                    <button onClick={()=>verifyJobs(v.id,[j.id],false)} className="tap" style={{...t.maBtn({c:"#EF4444", solid:false}), padding:"4px 10px", fontSize:12}}>✗ {w.noBtn}</button>
-                                    <button onClick={()=>verifyJobs(v.id,[j.id],true)} className="tap" style={{...t.maBtn({c:"#16A34A", solid:true}), padding:"4px 10px", fontSize:12}}>✓ {w.okBtn}</button>
-                                  </span>
-                                : <span style={{fontSize:12, fontWeight:700, color:c, background:hex(c,.1), padding:"2px 9px", borderRadius:999, whiteSpace:"nowrap"}}><Emo e={ic}/> {lb}</span>}
-                            </div>); })}
-                        </div>); })()}
-                    </div>
-                    {im && <img src={im} onClick={()=>setPreview(im)} style={{width:84, height:64, objectFit:"cover", borderRadius:10, cursor:"zoom-in"}}/>}
+                  <div style={{display:"flex", gap:10, alignItems:"center", flexWrap:"wrap"}}>
+                    {isAdmin && v.status==="pending"
+                      ? <select value={v.type} onChange={e=>setMaType(v.id, e.target.value)} title="เปลี่ยนประเภท ถ้าช่างเลือกผิด" style={t.maTypeSel(ty.c)}>{Object.entries(MA_TYPES).map(([k2,x])=><option key={k2} value={k2}>{x.short}</option>)}</select>
+                      : <span style={t.maTypePill(ty.c)}><Emo e={ty.e}/> {ty.short}</span>}
+                    <b style={{fontSize:14}}>{v.tech || v.by}</b>
+                    <span style={{fontSize:12, color:t.dim}}>ลงโดย {v.by||"—"}{v.jobs && v.jobs.length ? ` · ${v.jobs.length} กล้อง` : ""}</span>
+                    {v.status==="rejected" && <span style={t.maStPill("#EF4444")}>ไม่นับ</span>}
+                    <span style={{flex:1}}/>
+                    {canEditMa(v) && <button onClick={()=>delMa(v)} className="tap" title="ลบบันทึกนี้" style={{...t.maBtn({c:"#EF4444", solid:false}), padding:"4px 10px", fontSize:12}}><Emo e="🗑"/> ลบ</button>}
                   </div>
-                  {(isAdmin || canEditMa(v)) && (
-                    <div style={t.maActs}>
-                      {isAdmin && v.status==="pending" && <>
-                        <span style={{fontSize:12.5, color:t.dim}}>การเข้างาน · ประเภทถูกไหม?</span>
-                        {Object.entries(MA_TYPES).map(([k,x])=><button key={k} onClick={()=>setMaType(v.id,k)} className="tap" style={t.maTypeBtn({c:x.c, on:v.type===k})}>{x.short}</button>)}
-                        <span style={{flex:1}}/>
-                        <button onClick={()=>setMaStatus(v.id,"rejected")} className="tap" style={t.maBtn({c:"#EF4444", solid:false})}>ไม่นับ</button>
-                        <button onClick={()=>setMaStatus(v.id,"ok")} className="tap" style={t.maBtn({c:"#16A34A", solid:true})}><Emo e="✅"/> ยืนยันการเข้างาน</button>
-                      </>}
-                      {isAdmin && v.status!=="pending" && <><span style={{flex:1}}/><button onClick={()=>setMaStatus(v.id,"pending")} className="tap" style={t.maBtn({c:"#64748B", solid:false})}>↩ กลับเป็นรอยืนยัน</button></>}
-                      {!isAdmin && <span style={{flex:1}}/>}
-                      {canEditMa(v) && <button onClick={()=>delMa(v)} className="tap" style={t.maBtn({c:"#EF4444", solid:false})}><Emo e="🗑"/> ลบ</button>}
-                    </div>
-                  )}
+                  {(v.note || im) && <div style={{display:"flex", gap:10, alignItems:"flex-start", marginTop:6}}>
+                    {v.note && <div style={{flex:1, fontSize:14.5, whiteSpace:"pre-wrap"}}>{v.note}</div>}
+                    {im && <img src={im} onClick={()=>setPreview(im)} style={{width:84, height:64, objectFit:"cover", borderRadius:10, cursor:"zoom-in"}}/>}
+                  </div>}
                 </div>);
               })}
                     </div>
@@ -5178,7 +5202,10 @@ function mk(dark){
     maSum:{display:"grid", gridTemplateColumns:"repeat(3, minmax(0,1fr))", gap:14},
     maRound:(o)=>{ const done=o.done, past=o.past; return ({width:30, height:30, borderRadius:"50%", display:"inline-flex", alignItems:"center", justifyContent:"center", fontSize:13, fontWeight:700, background:done?"#22C55E":(past?hexA("#EF4444",.12,dark):surf2), color:done?"#fff":(past?"#EF4444":dim), border:`1px solid ${done?"#22C55E":(past?hexA("#EF4444",.4,dark):border)}`}); },
     maCheckBox:{marginTop:10, padding:"10px 12px", borderRadius:14, background:dark?"rgba(124,58,237,.08)":"#FAF7FF", border:`1px solid ${dark?"rgba(124,58,237,.25)":"#EDE5FF"}`},
-    maCheckRow:{display:"flex", alignItems:"center", gap:10, padding:"7px 0", borderTop:`1px dashed ${dark?"rgba(255,255,255,.08)":"#EDE5FF"}`},
+    maStep:{display:"flex", alignItems:"flex-start", gap:12, flexWrap:"wrap", marginTop:12, padding:"12px 14px", borderRadius:14, background:dark?"rgba(255,255,255,.03)":"#FFFDF8", border:`1px solid ${border}`},
+    maStepNo:(c)=>({width:28, height:28, flexShrink:0, borderRadius:999, display:"grid", placeItems:"center", fontWeight:800, fontSize:14, color:"#fff", background:c}),
+    maTypeSel:(c)=>({padding:"4px 8px", borderRadius:999, fontSize:13, fontWeight:700, color:c, background:hexA(c,dark?.16:.1,dark), border:`1px solid ${hexA(c,.4,dark)}`, fontFamily:"inherit", cursor:"pointer"}),
+    maCheckRow:{display:"flex", alignItems:"center", flexWrap:"wrap", gap:"6px 10px", padding:"7px 0", borderTop:`1px dashed ${dark?"rgba(255,255,255,.08)":"#EDE5FF"}`},
     maVisitItem:{background:dark?"rgba(255,255,255,.03)":"#FFFDF8", border:`1px solid ${border}`, borderRadius:14, padding:"12px 14px"},
     maRow:{background:surf, border:`1px solid ${border}`, borderLeft:"5px solid", borderRadius:18, padding:"16px 18px", boxShadow:dark?"none":"0 2px 10px rgba(90,75,30,.05)"},
     maTypePill:(c)=>({display:"inline-flex", alignItems:"center", gap:5, padding:"4px 11px", borderRadius:999, fontSize:13, fontWeight:700, color:c, background:hexA(c,dark?.16:.1,dark)}),
