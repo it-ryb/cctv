@@ -2179,7 +2179,27 @@ function App() {
     const openAt = (logs||[]).filter(l => needsFix(l.status) && l.date <= asOf && !MA.exclude.includes(l.zone) && l.status!=="ถอดกล้อง"
                      && !(fixDone(l) && (l.fixDate||"") <= asOf));
     const over = openAt.filter(l => dd(l.date, asOf) > MA.fixDays).sort((a,b)=> a.date.localeCompare(b.date));
-    const ST = { ok:"นับแล้ว", pending:"นับแล้ว", rejected:"ไม่นับ" };
+    const allDays = onsiteDays(maVisits);
+    const RES = { ok:["ภาพขึ้นแล้ว","g"], fail:["ยังดับอยู่","r"], removed:["ถอดกล้อง · รอติดตั้งกลับ","b"], dirty:["ภาพยังไม่ชัด","o"], pending:["รอไอทีตรวจ","p"], legacy:["ปิดงานแล้ว (ไม่ได้ตรวจ)","n"], "":["ช่างยังไม่ปิดงาน","n"] };
+    const resOf = (v, j) => RES[j.check===undefined ? (v.closed ? "legacy" : "") : j.check] || RES[""];
+    const allJobs = vs.flatMap(v => (v.jobs||[]).map(j => resOf(v, j)[1]));
+    const cnt = (c) => allJobs.filter(x => x===c).length;
+    const days = [...new Set(vs.map(v => v.date))];
+    const dayBlock = (date) => {
+      const items = vs.filter(v => v.date===date);
+      const k = allDays.indexOf(date);
+      const techs = [...new Set(items.map(v => v.tech).filter(Boolean))].join(", ") || "—";
+      const types = [...new Set(items.map(v => MA_TYPES[v.type]?.short || v.type))].join(" · ");
+      const rows = items.map(v => {
+        const js = v.jobs||[]; const note = esc(v.note||"") || '<span class="muted">—</span>';
+        const tag = v.status==="rejected" ? ' <span class="pill n">ไม่นับ</span>' : "";
+        if (!js.length) return `<tr><td class="muted">${v.type==="onsite" ? "ไม่ระบุกล้อง" : "—"}</td><td class="muted">—</td><td>${note}${tag}</td><td class="muted">—</td></tr>`;
+        return js.map((j, i) => { const [lb, c] = resOf(v, j);
+          return `<tr><td class="cam">${esc(j.cam)}</td><td>${esc(j.reported || j.status || "")}</td>${i===0 ? `<td rowspan="${js.length}">${note}${tag}</td>` : ""}<td><span class="pill ${c}">${lb}</span></td></tr>`; }).join("");
+      }).join("");
+      return `<div class="day"><div class="dayh"><b>${fmtTH(date)}</b><span>${esc(types)} · ช่าง ${esc(techs)}</span>${k>=0 ? `<span class="pill g">เข้างานรอบที่ ${k+1}</span>` : ""}</div>
+<table><tr><th style="width:24%">กล้อง</th><th style="width:15%">แจ้งมาว่า</th><th>ช่างทำอะไร</th><th style="width:22%">ไอทีตรวจแล้ว</th></tr>${rows}</table></div>`;
+    };
     const monthTH = `${TH_M[m-1]} ${y+543}`;
     const html = `<!doctype html><html lang="th"><head><meta charset="utf-8"><title>รายงาน MA ${esc(monthTH)}</title>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet">
@@ -2192,7 +2212,13 @@ function App() {
  .kpi{border:1px solid #e5e7eb;border-radius:8px;padding:8px 10px} .kpi b{font-size:18pt;display:block;line-height:1.1} .kpi span{font-size:10pt;color:#6b7280}
  h2{font-size:13pt;margin:16px 0 6px;color:#0B6FC4}
  table{width:100%;border-collapse:collapse;font-size:10.5pt} th,td{border:1px solid #d1d5db;padding:5px 7px;text-align:left;vertical-align:top}
- th{background:#eff6ff;font-weight:600} .empty{color:#6b7280;font-style:italic}
+ .day td{vertical-align:middle} th{background:#eff6ff;font-weight:600} .empty{color:#6b7280;font-style:italic}
+ .muted{color:#9ca3af} .cam{font-family:Consolas,monospace;font-weight:600;font-size:10pt}
+ .day{margin:0 0 12px;page-break-inside:avoid;break-inside:avoid} .dayh{display:flex;align-items:center;gap:10px;background:#f8fafc;border:1px solid #d1d5db;border-bottom:0;padding:6px 8px;border-radius:6px 6px 0 0} .dayh span{color:#6b7280;font-size:10pt} .dayh .pill{margin-left:auto}
+ .pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:9.5pt;font-weight:600;white-space:nowrap;border:1px solid}
+ .pill.g{color:#15803d;background:#f0fdf4;border-color:#86efac} .pill.r{color:#b91c1c;background:#fef2f2;border-color:#fca5a5} .pill.b{color:#0369a1;background:#f0f9ff;border-color:#7dd3fc}
+ .pill.o{color:#92400e;background:#fffbeb;border-color:#fcd34d} .pill.p{color:#6d28d9;background:#f5f3ff;border-color:#c4b5fd} .pill.n{color:#6b7280;background:#f9fafb;border-color:#d1d5db}
+ .sum{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px;font-size:10pt}
  .red{color:#dc2626;font-weight:600} .sign{display:grid;grid-template-columns:1fr 1fr;gap:16px 40px;margin-top:30px;page-break-inside:avoid;break-inside:avoid}
  .sign div{text-align:center;font-size:11pt} .line{border-bottom:1px dotted #6b7280;height:34px;margin-bottom:6px}
  .foot{grid-column:1 / -1;text-align:left !important;margin-top:6px;font-size:9.5pt;color:#9ca3af}
@@ -2207,12 +2233,11 @@ function App() {
  <div class="kpi"><b class="${over.length?"red":""}">${over.length}</b><span>งานค้างเกิน ${MA.fixDays} วัน</span></div>
 </div>
 <h2>1. การเข้างานของผู้รับเหมา</h2>
-<table><tr><th style="width:12%">วันที่</th><th style="width:12%">ประเภท</th><th style="width:14%">ช่าง</th><th>งานที่ทำ / ผลตรวจ</th><th style="width:16%">สถานะ</th></tr>
-${vs.length ? vs.map(v => `<tr><td>${fmtTH(v.date)}</td><td>${esc(MA_TYPES[v.type]?.short||v.type)}</td><td>${esc(v.tech||"—")}</td><td>${v.jobs&&v.jobs.length?`<b>${esc(v.jobs.map(j=>j.cam).join(", "))}</b>${v.closed?" (ปิดงาน)":""}<br>`:""}${esc(v.note||"")}</td><td>${ST[v.status]||esc(v.status)}${v.okBy?`<br><span style="color:#6b7280;font-size:9.5pt">${esc(v.okBy)} ${v.okAt?fmtTH(v.okAt):""}</span>`:""}</td></tr>`).join("") : `<tr><td colspan="5" class="empty">ไม่มีการเข้างานในเดือนนี้</td></tr>`}
-</table>
+${allJobs.length ? `<div class="sum">ผลตรวจกล้อง ${allJobs.length} ตัว: <span class="pill g">ภาพขึ้นแล้ว ${cnt("g")}</span>${cnt("r")?`<span class="pill r">ยังดับอยู่ ${cnt("r")}</span>`:""}${cnt("b")?`<span class="pill b">ถอดกล้อง ${cnt("b")}</span>`:""}${cnt("o")?`<span class="pill o">ภาพยังไม่ชัด ${cnt("o")}</span>`:""}${cnt("p")?`<span class="pill p">รอไอทีตรวจ ${cnt("p")}</span>`:""}${cnt("n")?`<span class="pill n">ไม่ได้ตรวจ ${cnt("n")}</span>`:""}</div>` : ""}
+${days.length ? days.map(dayBlock).join("") : `<p class="empty">ไม่มีการเข้างานในเดือนนี้</p>`}
 <h2>2. งานซ่อมที่ปิดในเดือนนี้ (พื้นที่ MA)</h2>
 <table><tr><th style="width:20%">กล้อง</th><th style="width:14%">อาการ</th><th style="width:12%">วันที่แจ้ง</th><th style="width:12%">วันที่เสร็จ</th><th style="width:9%">ใช้เวลา</th><th>ผู้แก้ / หมายเหตุ</th></tr>
-${closed.length ? closed.sort((a,b)=>a.fixDate.localeCompare(b.fixDate)).map(l => { const n = dd(l.date,l.fixDate); return `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.status)}</td><td>${fmtTH(l.date)}</td><td>${fmtTH(l.fixDate)}</td><td class="${n>MA.fixDays?"red":""}">${n} วัน</td><td>${esc(l.fixBy||"")}${l.fixNote?`<br><span style="color:#6b7280">${esc(l.fixNote)}</span>`:""}</td></tr>`; }).join("") : `<tr><td colspan="6" class="empty">ไม่มีงานที่ปิดในเดือนนี้</td></tr>`}
+${closed.length ? closed.sort((a,b)=>a.fixDate.localeCompare(b.fixDate)).map(l => { const n = dd(l.date,l.fixDate); return `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.status)}</td><td>${fmtTH(l.date)}</td><td>${fmtTH(l.fixDate)}</td><td class="${n>MA.fixDays?"red":""}">${n} วัน</td><td>${esc(l.fixBy||"")}${l.fixNote?`<br><span style="color:#6b7280;font-size:9.5pt">${esc(String(l.fixNote).split("\n").filter(Boolean).pop())}</span>`:""}</td></tr>`; }).join("") : `<tr><td colspan="6" class="empty">ไม่มีงานที่ปิดในเดือนนี้</td></tr>`}
 </table>
 <h2>3. งานค้างเกินกำหนด ${MA.fixDays} วัน ณ ${fmtTH(asOf)}</h2>
 <table><tr><th style="width:24%">กล้อง</th><th style="width:16%">อาการ</th><th style="width:14%">วันที่แจ้ง</th><th style="width:12%">ค้าง</th><th>สถานะ</th></tr>
@@ -2629,19 +2654,19 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
             <div style={t.tableWrap} className="rb-tableWrap">
               {/* ความกว้างคอลัมน์คงที่ ทุกหน้าทุกแถวจะตรงกัน ไม่ขยับตามข้อความ */}
               {/* ผู้รับเหมา/ผู้ดูรายงานแก้-ลบไม่ได้ → ไม่ต้องมีคอลัมน์ปุ่มท้ายแถว */}
-              <table style={{...t.table, tableLayout:"fixed", minWidth:((isVendor||isViewer)?1080:1180) + (jobMode?44:0)}}>
+              <table style={{...t.table, tableLayout:"fixed", minWidth:((isVendor||isViewer)?880:970) + (jobMode?40:0)}}>
                 <colgroup>
-                  {jobMode && <col style={{width:44}}/>}
-                  <col style={{width:112}}/><col style={{width:80}}/><col style={{width:132}}/><col style={{width:172}}/>
-                  <col style={{width:176}}/><col/><col style={{width:112}}/><col style={{width:190}}/>{!(isVendor||isViewer) && <col style={{width:100}}/>}
+                  {jobMode && <col style={{width:40}}/>}
+                  <col style={{width:104}}/><col style={{width:124}}/><col style={{width:136}}/>
+                  <col style={{width:168}}/><col/><col style={{width:96}}/><col style={{width:172}}/>{!(isVendor||isViewer) && <col style={{width:96}}/>}
                 </colgroup>
                 <thead><tr>
                   {jobMode && <th style={{...t.th, width:40}}></th>}
-                  <th style={{...t.th, cursor:"pointer", userSelect:"none"}} onClick={()=>setDateDesc(v=>!v)}
+                  <th style={{...t.th, cursor:"pointer", userSelect:"none", paddingRight:8}} onClick={()=>setDateDesc(v=>!v)}
                       title="กดเพื่อสลับลำดับวันที่">
                     วันที่ <span style={t.sortTag}>{dateDesc ? "▼ ใหม่" : "▲ เก่า"}</span>
                   </th>
-                  {["กะ","อาการที่แจ้ง","พื้นที่","กล้อง","รายละเอียด","ผู้รายงาน","การแก้ไข",...((isVendor||isViewer)?[]:[""])].map(h=><th key={h} style={h?t.th:{...t.th, ...t.stickyRh, width:96, padding:"16px 12px"}}>{h}</th>)}
+                  {["อาการที่แจ้ง","พื้นที่","กล้อง","รายละเอียด","ผู้รายงาน","การแก้ไข",...((isVendor||isViewer)?[]:[""])].map(h=><th key={h} style={h?t.th:{...t.th, ...t.stickyRh, padding:"16px 12px"}}>{h}</th>)}
                 </tr></thead>
                 <tbody>
                   {pageRows.map(l=>(
@@ -2652,8 +2677,7 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
                           ? <button onClick={()=>toggleJob(l.id)} className="tap" style={jobSel.includes(l.id)?t.ckOn:t.ck}>{jobSel.includes(l.id)?"✓":""}</button>
                           : null}
                       </td>}
-                      <td style={t.td}><div style={{fontWeight:600}}>{l.date.slice(8)} {TH_MS[+l.date.slice(5,7)-1]}</div><div style={{fontSize:11.5, color:t.dim}}>{+l.date.slice(0,4)+543}</div>{l.time && <div style={t.tdTime}><Emo e="🕐"/> {l.time}</div>}</td>
-                      <td style={{...t.td, whiteSpace:"nowrap"}}>{l.shift}</td>
+                      <td style={t.td}><div style={{fontWeight:600}}>{l.date.slice(8)} {TH_MS[+l.date.slice(5,7)-1]}</div><div style={{fontSize:11.5, color:t.dim}}>{+l.date.slice(0,4)+543}</div>{l.time && <div style={t.tdTime}><Emo e="🕐"/> {l.time}</div>}{l.shift && <div style={{fontSize:11.5, color:t.dim, marginTop:2, whiteSpace:"nowrap"}}>กะ {l.shift}</div>}</td>
                       <td style={t.td}><span style={stBadge(l)} title={stTitle(l)}><Emo e={stOf(l.status).emoji}/> {l.status}</span>{fixDone(l) && (l.movedTo ? <div style={{...t.stDone, color:t.dim}}>ย้ายไปงานใหม่</div> : <div style={t.stDone}>ซ่อมเสร็จแล้ว</div>)}</td>
                       <td style={t.td}>{l.zone?<span title={l.zone} style={{...t.zoneBadge, display:"inline-block", maxWidth:"100%", fontSize:12, padding:"4px 8px", overflow:"hidden", textOverflow:"ellipsis", verticalAlign:"top", background:hex(ZONE_COLOR[l.zone]||"#64748B",dark?.16:.12), color:ZONE_COLOR[l.zone]||"#64748B"}}><Emo e={ZONE_EMOJI[l.zone]||""}/> {l.zone}</span>:"—"}</td>
                       <td style={{...t.td, fontFamily:mono, fontWeight:600}}>{l.cam ? <span className="tap" onClick={ev=>{ev.stopPropagation(); setCamView(l.cam);}} style={{cursor:"pointer", borderBottom:`1px dashed ${t.dim}66`}} title="ดูประวัติกล้องตัวนี้">{l.cam}</span> : "—"}{canSeeIp && l.cam && ips[l.cam] && <div style={t.ipText}>{ips[l.cam]}</div>}</td>
@@ -2663,7 +2687,7 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
                       {!(isVendor||isViewer) && <td style={{...t.td, ...t.stickyR, padding:"15px 10px"}} onClick={e=>e.stopPropagation()}>{<div style={t.actCol}><button onClick={()=>openEdit(l.id)} className="tap" style={t.editBtn} title="แก้ไขบันทึก"><Emo e="✏"/></button><button onClick={()=>del(l.id)} className={canDelete(l)?"tap":""} style={{...t.delBtn, opacity:canDelete(l)?1:.35}} title={canDelete(l)?"ลบบันทึก":"ลบได้เฉพาะบันทึกของตัวเอง"}><Emo e="🗑"/></button></div>}</td>}
                     </tr>
                   ))}
-                  {view.length===0 && <tr><td colSpan={(jobMode?10:9)-((isVendor||isViewer)?1:0)} style={{...t.td, textAlign:"center", padding:50, color:t.dim}}><Emo e="📭"/> ไม่มีรายการ</td></tr>}
+                  {view.length===0 && <tr><td colSpan={(jobMode?9:8)-((isVendor||isViewer)?1:0)} style={{...t.td, textAlign:"center", padding:50, color:t.dim}}><Emo e="📭"/> ไม่มีรายการ</td></tr>}
                 </tbody>
               </table>
             </div>
