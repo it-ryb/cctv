@@ -83,7 +83,7 @@
     .rb-filterBar{display:grid !important; grid-template-columns:repeat(2, minmax(0,1fr)) !important; gap:8px !important;}
     .rb-filterBar > *{width:100% !important; min-width:0 !important; max-width:none !important;}
     .rb-filterBar > .rb-hideM{display:none !important;}
-    .rb-filterBar > :first-child, .rb-filterBar > input:not([type="date"]), .rb-filterBar > .rb-searchPill, .rb-filterBar > button:last-child, .rb-filterBar > .rb-pick:has(+ .rb-searchPill){grid-column:1 / -1;}
+    .rb-filterBar > :first-child, .rb-filterBar > input:not([type="date"]), .rb-filterBar > .rb-searchPill, .rb-filterBar > button:last-child{grid-column:1 / -1;}
     .rb-dutyArrow{display:none !important;}
     .rb-dutyTitle{font-size:21px !important;}
     .rb-dutyOpen{margin-right:0 !important;}
@@ -136,7 +136,7 @@
     .rb-app[data-dark="1"] .rb-side{border-bottom-color:rgba(255,255,255,.08) !important;}
     .rb-side .rb-brand{margin:0 !important; gap:9px !important; padding:0 !important; min-width:0;}
     .rb-side .rb-brand > span:first-child{width:42px !important; height:42px !important;}
-    .rb-side .rb-brand > span:first-child svg{width:38px !important; height:38px !important;}
+    .rb-side .rb-brand > span:first-child > svg{width:38px !important; height:38px !important;}
     .rb-side .rb-brand > span:first-child i{font-size:11px !important; right:-4px !important; top:-4px !important;}
     .rb-side .rb-brand > div > div:first-child{font-size:18px !important;}
     .rb-side .rb-brand > div > div:nth-child(2){font-size:9.5px !important; letter-spacing:1.4px !important; margin-top:2px !important;}
@@ -2519,7 +2519,7 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
 
               <div style={t.filterDiv} className="rb-hideM"/>
 
-              <Pick t={t} multi allLabel="อาการ" minWidth={260} value={sFilter} onChange={setSFilter} style={sFilter!=="all"?t.selectOn:t.select} options={[["all","ทุกอาการที่แจ้ง","📹"], ...["กล้องดับ","ภาพผิดปกติ","ปรับมุมกล้อง","ถอดกล้อง","กล้องสกปรก","เหตุการณ์อื่น","ปกติ"].map(k=>[k,k,stOf(k).emoji,stOf(k).dot])]}/>
+              <Pick t={t} multi allLabel="อาการ" minWidth={260} value={sFilter} onChange={setSFilter} style={sFilter!=="all"?t.selectOn:t.select} options={[["all","ทุกอาการ","📹"], ...["กล้องดับ","ภาพผิดปกติ","ปรับมุมกล้อง","ถอดกล้อง","กล้องสกปรก","เหตุการณ์อื่น","ปกติ"].map(k=>[k,k,stOf(k).emoji,stOf(k).dot])]}/>
               <Pick t={t} multi allLabel="สถานะงาน" minWidth={260} value={fFilter} onChange={setFFilter} style={fFilter!=="all"?t.selectOn:t.select}
                     options={[["all","ทุกงานซ่อม","🔧"], ...fFilter.split("|").filter(f=>f.startsWith("b:")).map(f=>[f, `ค้างตอนนี้: ${OPEN_SHORT[f.slice(2)]||f.slice(2)}`, stOf(f.slice(2)).emoji, stOf(f.slice(2)).dot]),
                               ["open","ยังไม่เสร็จ","⏳","#F97316"],["wait_repair","รอซ่อม","🔧","#F59E0B"],["wait_install","รอติดตั้งกลับ","🔌","#0EA5E9"],["wait_clean","รอทำความสะอาด","🧽","#A0784F"],["doing","กำลังดำเนินการ","🔵","#14B8A6"],["done","เสร็จแล้ว","✅","#16A34A"]]}/>
