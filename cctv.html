@@ -92,6 +92,7 @@
     .rb-app{flex-direction:column !important;}
     .rb-side{width:100% !important; height:auto !important; position:static !important; flex-direction:row !important; flex-wrap:wrap !important; align-items:center !important; gap:10px !important; padding:14px 16px !important;}
     .rb-side .rb-hideM{display:none !important;}
+    .rb-side .rb-sideScroll{display:contents !important;}
     .rb-loginBox{grid-template-columns:minmax(0,1fr) !important; max-width:420px !important;}
     .rb-loginSide{display:none !important;}
     .rb-showM{display:flex !important;}
@@ -141,7 +142,7 @@
     .rb-side .rb-brand > div > div:first-child{font-size:18px !important;}
     .rb-side .rb-brand > div > div:nth-child(2){font-size:9.5px !important; letter-spacing:1.4px !important; margin-top:2px !important;}
     .rb-side .rb-brand > div > div:nth-child(3){display:none !important;}
-    .rb-side > div[style*="flex: 1"]{flex:1 !important;}
+    .rb-side > div[style*="flex: 1"], .rb-sideScroll > div[style*="flex: 1"]{flex:1 !important;}
     .rb-logout{margin:0 0 0 auto !important; padding:9px 12px !important; border-radius:999px !important; font-size:16px !important; line-height:1 !important;
       background:rgba(255,255,255,.7) !important; border:1px solid rgba(239,68,68,.25) !important;}
     .rb-logoutTx{display:none;}
@@ -2286,6 +2287,8 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
           </div>
         </div>
 
+        {/* โลโก้กับชื่อระบบล็อกไว้ด้านบน · เลื่อนเฉพาะส่วนเมนูลงไป */}
+        <div style={t.sideScroll} className="rb-sideScroll">
         <nav style={t.nav} className="rb-nav" ref={setNavEl}>
           <span className="rb-navPill" ref={navPillRef} aria-hidden="true"/>
           {NAV.map(([k,ic,label])=>(
@@ -2322,6 +2325,7 @@ ${over.length ? over.map(l => `<tr><td>${esc(l.cam||l.zone)}</td><td>${esc(l.sta
         {isCloud() && <button onClick={()=>setMyPw({old:"", np:"", np2:""})} className="tap rb-themeIn" style={{...t.themeToggle, position:"static", display:"none", boxShadow:"none"}} title="เปลี่ยนรหัสผ่านของฉัน"><Emo e="🔑"/></button>}
         <button onClick={()=>setDark(!dark)} className="tap rb-themeIn" style={{...t.themeToggle, position:"static", display:"none", boxShadow:"none"}} title={dark?"โหมดสว่าง":"โหมดมืด"}><Emo e={dark?"☀️":"🌙"}/></button>
         <div style={t.sideFoot} className="rb-hideM">RAYONGBOARD · Rayong</div>
+        </div>
       </aside>
 
       {/* ===== MAIN ===== */}
@@ -4776,7 +4780,8 @@ function mk(dark){
     dim, border, text, accentTxt,
     app:{display:"flex", minHeight:"100vh", color:text, fontFamily:sans,
       background: dark ? bg : "radial-gradient(900px 600px at 92% 8%, rgba(46,125,79,.06), transparent 60%), linear-gradient(160deg,#F6EED6 0%,#F9F3E1 45%,#FBF6E8 100%)", backgroundAttachment:"fixed"},
-    side:{width:248, flexShrink:0, background:sideB, borderRight:`1px solid ${dark?border:"#E3D9BE"}`, boxShadow:dark?"none":"4px 0 22px rgba(90,75,30,.07)", zIndex:2, padding:"22px 18px", display:"flex", flexDirection:"column", position:"sticky", top:0, height:"100vh", overflowY:"auto"},  // จอเตี้ยเลื่อนในแถบได้ ปุ่มออกจากระบบไม่หาย
+    side:{width:248, flexShrink:0, background:sideB, borderRight:`1px solid ${dark?border:"#E3D9BE"}`, boxShadow:dark?"none":"4px 0 22px rgba(90,75,30,.07)", zIndex:2, padding:"22px 18px", display:"flex", flexDirection:"column", position:"sticky", top:0, height:"100vh", overflow:"hidden", paddingBottom:0},
+    sideScroll:{flex:1, minHeight:0, overflowY:"auto", overflowX:"hidden", display:"flex", flexDirection:"column", margin:"0 -18px", padding:"4px 18px 18px", scrollbarWidth:"thin"},  // จอเตี้ยเลื่อนเฉพาะเมนู ปุ่มออกจากระบบไม่หาย
     logoImg:{width:"100%", maxWidth:180, height:"auto", display:"block"},
     // ชื่อระบบใต้โลโก้: ไม่มีกรอบ น้องกล้องในวงกลมพาสเทล + ประกาย
     brandCard:{display:"flex", alignItems:"center", gap:12, padding:"2px 0", marginBottom:22},
